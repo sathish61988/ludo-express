@@ -68,22 +68,145 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Web Audio API Sound Effects
+  // Web Audio API Unlock, Royal Arcade BGM Loop & Sound Effects
   // ---------------------------------------------------------------------------
-  let audioCtx = null;
-  let soundEnabled = true;
+  const STORAGE_MUSIC_KEY = "ludo_express_music";
+  const STORAGE_SFX_KEY = "ludo_express_sfx";
 
-  function getAudioCtx() {
-    if (!soundEnabled) return null;
+  let audioCtx = null;
+  let bgmGain = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let nextNoteTime = 0;
+  let audioUnlocked = false;
+
+  let musicEnabled = localStorage.getItem(STORAGE_MUSIC_KEY) !== "false";
+  let soundEnabled = localStorage.getItem(STORAGE_SFX_KEY) !== "false";
+
+  function ensureAudioCtx() {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) audioCtx = new Ctx();
+      if (Ctx) {
+        audioCtx = new Ctx();
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.value = musicEnabled ? 1 : 0;
+        bgmGain.connect(audioCtx.destination);
+      }
     }
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
     return audioCtx;
   }
+
+  function getAudioCtx() {
+    if (!soundEnabled) return null;
+    return ensureAudioCtx();
+  }
+
+  // Pleasant Royal Arcade BGM: warm marimba/kalimba melody + soft bass progression
+  // 16-step loop at ~108 BPM (eighth-note step = 0.277s)
+  const BGM_STEP_SEC = 0.277;
+  // Cmaj7 -> G6 -> Am7 -> Fmaj7 gentle progression (frequencies in Hz)
+  const BGM_MELODY = [
+    523.25, 659.25, 783.99, 659.25, // C5 E5 G5 E5
+    587.33, 783.99, 987.77, 783.99, // D5 G5 B5 G5
+    523.25, 659.25, 880.00, 659.25, // C5 E5 A5 E5
+    440.00, 523.25, 698.46, 587.33, // A4 C5 F5 D5
+  ];
+  const BGM_BASS = [
+    130.81, null, 196.00, null, // C3, G3
+    196.00, null, 146.83, null, // G3, D3
+    110.00, null, 164.81, null, // A2, E3
+    174.61, null, 130.81, null, // F3, C3
+  ];
+
+  function scheduleBgmNote(stepIdx, time) {
+    if (!audioCtx || !bgmGain || !musicEnabled) return;
+
+    const melFreq = BGM_MELODY[stepIdx];
+    if (melFreq) {
+      const osc = audioCtx.createOscillator();
+      const harm = audioCtx.createOscillator();
+      const env = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(melFreq, time);
+      harm.type = "triangle";
+      harm.frequency.setValueAtTime(melFreq * 2, time);
+
+      const harmGain = audioCtx.createGain();
+      harmGain.gain.setValueAtTime(0.18, time);
+
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(0.038, time + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0001, time + 0.24);
+
+      osc.connect(env);
+      harm.connect(harmGain);
+      harmGain.connect(env);
+      env.connect(bgmGain);
+
+      osc.start(time);
+      harm.start(time);
+      osc.stop(time + 0.26);
+      harm.stop(time + 0.26);
+    }
+
+    const bassFreq = BGM_BASS[stepIdx];
+    if (bassFreq) {
+      const bOsc = audioCtx.createOscillator();
+      const bEnv = audioCtx.createGain();
+      bOsc.type = "sine";
+      bOsc.frequency.setValueAtTime(bassFreq, time);
+      bEnv.gain.setValueAtTime(0.0001, time);
+      bEnv.gain.linearRampToValueAtTime(0.045, time + 0.025);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.50);
+
+      bOsc.connect(bEnv);
+      bEnv.connect(bgmGain);
+      bOsc.start(time);
+      bOsc.stop(time + 0.52);
+    }
+  }
+
+  function startBgmLoop() {
+    const ctx = ensureAudioCtx();
+    if (!ctx || !musicEnabled || bgmTimer) return;
+    nextNoteTime = ctx.currentTime + 0.06;
+    bgmTimer = setInterval(() => {
+      if (!audioCtx || audioCtx.state !== "running" || !musicEnabled) return;
+      while (nextNoteTime < audioCtx.currentTime + 0.24) {
+        scheduleBgmNote(bgmStep, nextNoteTime);
+        nextNoteTime += BGM_STEP_SEC;
+        bgmStep = (bgmStep + 1) % BGM_MELODY.length;
+      }
+    }, 100);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  function unlockAudio() {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().then(() => {
+        audioUnlocked = true;
+        if (musicEnabled) startBgmLoop();
+      }).catch(() => {});
+    } else {
+      audioUnlocked = true;
+      if (musicEnabled) startBgmLoop();
+    }
+  }
+
+  ["pointerdown", "touchstart", "click"].forEach((evtName) => {
+    document.addEventListener(evtName, unlockAudio, { passive: true });
+  });
 
   function playTone(freq, duration, type = "sine", gainVal = 0.12, delay = 0) {
     const ctx = getAudioCtx();
@@ -238,6 +361,7 @@
     screenWaiting: document.getElementById("screen-waiting"),
     screenGame: document.getElementById("screen-game"),
     modePill: document.getElementById("mode-pill"),
+    btnMusic: document.getElementById("btn-music"),
     btnSound: document.getElementById("btn-sound"),
     btnRules: document.getElementById("btn-rules"),
     btnHome: document.getElementById("btn-home"),
@@ -256,6 +380,7 @@
     btnStartOnline: document.getElementById("btn-start-online"),
     btnLeaveRoom: document.getElementById("btn-leave-room"),
     playersHud: document.getElementById("players-hud"),
+    boardFrame: document.getElementById("board-frame"),
     ludoBoard: document.getElementById("ludo-board"),
     turnDot: document.getElementById("turn-dot"),
     turnText: document.getElementById("turn-text"),
@@ -374,6 +499,15 @@
         p.type = "button";
         p.className = `pawn ${color}`;
         p.setAttribute("aria-label", `${COLOR_NAMES[color]} pawn ${i + 1}`);
+        p.innerHTML = `
+          <span class="pawn-shadow" aria-hidden="true"></span>
+          <span class="pawn-aura" aria-hidden="true"></span>
+          <span class="pawn-body" aria-hidden="true">
+            <span class="pawn-head"></span>
+            <span class="pawn-stem"></span>
+            <span class="pawn-collar"></span>
+          </span>
+        `;
         p.addEventListener("click", () => onPawnClick(color, i));
         pawnsLayer.appendChild(p);
         pawnElements[`${color}-${i}`] = p;
@@ -381,33 +515,59 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Dice Rendering (Pips)
-  // ---------------------------------------------------------------------------
-  const PIP_MAP = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
+  function triggerBoardShake() {
+    if (!el.boardFrame) return;
+    el.boardFrame.classList.remove("shake");
+    void el.boardFrame.offsetWidth;
+    el.boardFrame.classList.add("shake");
+  }
 
-  function renderDiceFace(val) {
+  function spawnFxBurst(xPct, yPct, colorHex) {
+    if (!pawnsLayer) return;
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement("span");
+      dot.className = "fx-particle";
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+      const dist = 22 + Math.random() * 26;
+      dot.style.left = `${xPct}%`;
+      dot.style.top = `${yPct}%`;
+      dot.style.background = i % 2 === 0 ? "#ffe680" : colorHex;
+      dot.style.setProperty("--tx", `${Math.cos(angle) * dist}px`);
+      dot.style.setProperty("--ty", `${Math.sin(angle) * dist}px`);
+      pawnsLayer.appendChild(dot);
+      setTimeout(() => dot.remove(), 580);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3D Cube Dice Rendering
+  // ---------------------------------------------------------------------------
+  const CUBE_FACE_ROT = {
+    1: [0, 0],
+    2: [0, -90],
+    3: [-90, 0],
+    4: [90, 0],
+    5: [0, 90],
+    6: [0, 180],
+  };
+  let diceSpinX = 0;
+  let diceSpinY = 0;
+  let diceSpinZ = 0;
+
+  function renderDiceFace(val, animate = false) {
+    if (!el.dice3d) return;
     if (!val || val < 1 || val > 6) {
-      el.diceFace.innerHTML = "🎲";
+      el.dice3d.style.transform = "rotateX(-16deg) rotateY(22deg) rotateZ(0deg)";
       return;
     }
-    const active = new Set(PIP_MAP[val]);
-    let html = "";
-    for (let i = 0; i < 9; i++) {
-      if (active.has(i)) {
-        html += `<span class="pip${val === 1 || val === 6 ? " red-pip" : ""}"></span>`;
-      } else {
-        html += "<span></span>";
-      }
+    const [tx, ty] = CUBE_FACE_ROT[val];
+    if (animate) {
+      diceSpinX += 720;
+      diceSpinY += 720;
+      diceSpinZ += 360;
     }
-    el.diceFace.innerHTML = html;
+    el.dice3d.style.transform = `rotateX(${diceSpinX + tx}deg) rotateY(${diceSpinY + ty}deg) rotateZ(${diceSpinZ}deg)`;
   }
 
   // ---------------------------------------------------------------------------
@@ -516,8 +676,9 @@
       const rankIdx = game.rankings.indexOf(color);
       const badge = rankIdx >= 0 ? `#${rankIdx + 1} 🏆` : `${homeCount}/4 🏠`;
 
+      const avatarIcon = active ? (meta.isBot ? "🤖" : "👑") : "";
       chip.innerHTML = `
-        <span class="seat-dot" style="background:${COLOR_HEX[color]}"></span>
+        <span class="hud-avatar" style="background:${COLOR_HEX[color]}">${avatarIcon}</span>
         <span class="hud-name">${active ? meta.name : "Empty"}</span>
         <span class="hud-score">${active ? badge : "—"}</span>
       `;
@@ -667,7 +828,7 @@
 
   function performDiceRollAnimation(rollVal, isReroll) {
     animLock = true;
-    el.dice3d.classList.add("rolling");
+    renderDiceFace(rollVal, true);
     playDiceRattle();
     try {
       tg?.HapticFeedback?.impactOccurred?.("medium");
@@ -678,7 +839,6 @@
     }
 
     setTimeout(() => {
-      el.dice3d.classList.remove("rolling");
       animLock = false;
       game.dice = rollVal;
 
@@ -736,6 +896,8 @@
       renderPawns();
       await sleep(190);
       pEl.classList.remove("hopping");
+      pEl.classList.add("landing");
+      setTimeout(() => pEl.classList.remove("landing"), 230);
     } else {
       for (let s = 1; s <= diceVal; s++) {
         game.pawns[color][pawnIdx] = startPos + s;
@@ -744,11 +906,16 @@
         renderPawns();
         await sleep(155);
         pEl.classList.remove("hopping");
+        if (s === diceVal) {
+          pEl.classList.add("landing");
+          setTimeout(() => pEl.classList.remove("landing"), 230);
+        }
         await sleep(30);
       }
     }
 
     const endPos = game.pawns[color][pawnIdx];
+    const [fxX, fxY] = getPawnBoardPct(color, pawnIdx, endPos);
     let bonusTurn = diceVal === 6;
 
     // Check capture on outer track (0..50)
@@ -763,6 +930,8 @@
               game.pawns[oppColor][oi] = -1;
               bonusTurn = true;
               playCapture();
+              spawnFxBurst(fxX, fxY, COLOR_HEX[oppColor]);
+              triggerBoardShake();
               showToast(`${COLOR_NAMES[color]} captured ${COLOR_NAMES[oppColor]}!`);
               try {
                 tg?.HapticFeedback?.notificationOccurred?.("success");
@@ -777,6 +946,8 @@
     if (endPos === 56) {
       bonusTurn = true;
       playHomeReached();
+      spawnFxBurst(fxX, fxY, COLOR_HEX[color]);
+      triggerBoardShake();
       showToast(`${COLOR_NAMES[color]} pawn reached Home! 👑`);
       if (game.pawns[color].every((p) => p === 56) && !game.rankings.includes(color)) {
         game.rankings.push(color);
@@ -1279,9 +1450,37 @@
   });
 
   // Top & Utility Buttons
+  function syncAudioButtons() {
+    if (el.btnMusic) {
+      el.btnMusic.textContent = musicEnabled ? "🎵" : "🎵";
+      el.btnMusic.classList.toggle("muted", !musicEnabled);
+      el.btnMusic.setAttribute("aria-pressed", String(musicEnabled));
+    }
+    if (el.btnSound) {
+      el.btnSound.textContent = soundEnabled ? "🔊" : "🔇";
+      el.btnSound.classList.toggle("muted", !soundEnabled);
+      el.btnSound.setAttribute("aria-pressed", String(soundEnabled));
+    }
+  }
+
+  syncAudioButtons();
+
+  el.btnMusic.addEventListener("click", () => {
+    musicEnabled = !musicEnabled;
+    localStorage.setItem(STORAGE_MUSIC_KEY, String(musicEnabled));
+    const ctx = ensureAudioCtx();
+    if (bgmGain && ctx) {
+      bgmGain.gain.setTargetAtTime(musicEnabled ? 1 : 0, ctx.currentTime, 0.04);
+    }
+    if (musicEnabled) startBgmLoop();
+    else stopBgmLoop();
+    syncAudioButtons();
+  });
+
   el.btnSound.addEventListener("click", () => {
     soundEnabled = !soundEnabled;
-    el.btnSound.textContent = soundEnabled ? "🔊" : "🔇";
+    localStorage.setItem(STORAGE_SFX_KEY, String(soundEnabled));
+    syncAudioButtons();
   });
   el.btnRules.addEventListener("click", () => el.modalRules.classList.remove("hidden"));
   el.btnCloseRules.addEventListener("click", () => el.modalRules.classList.add("hidden"));
