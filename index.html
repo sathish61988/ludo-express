@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#3c1f0e" />
+  <title>Ludo Express — Multiplayer</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src='//libtl.com/sdk.js' data-zone='12401858' data-sdk='show_12401858'></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Compact Header -->
+    <header class="top-bar">
+      <div class="brand-lockup">
+        <span class="brand-crown" aria-hidden="true">👑</span>
+        <div class="brand-text">
+          <h1 class="brand-title">LUDO EXPRESS</h1>
+          <span id="mode-pill" class="mode-pill">ROYAL ARCADE</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound" title="Sound">🔊</button>
+        <button id="btn-rules" class="icon-btn" type="button" aria-label="Game rules" title="Rules">❓</button>
+        <button id="btn-home" class="icon-btn hidden" type="button" aria-label="Back to menu" title="Menu">🏠</button>
+      </div>
+    </header>
+
+    <!-- LOBBY / HOME SCREEN -->
+    <main id="screen-lobby" class="screen lobby-screen">
+      <section class="hero-banner">
+        <div class="hero-dice-badge" aria-hidden="true">🎲</div>
+        <h2 class="hero-heading">Roll, Hop &amp; Crown!</h2>
+        <p class="hero-sub">Play live with friends via Telegram link, Pass &amp; Play, or vs Smart Bots.</p>
+      </section>
+
+      <!-- Mode Cards -->
+      <section class="mode-cards" aria-label="Game Modes">
+        <!-- 1. Online Room -->
+        <div class="wood-card mode-card">
+          <div class="mode-card-head">
+            <span class="mode-icon">🌐</span>
+            <div>
+              <h3 class="mode-title">Online Room</h3>
+              <p class="mode-desc">Live P2P multiplayer via room code or Telegram Challenge link</p>
+            </div>
+          </div>
+          <div class="online-controls">
+            <div class="player-count-row">
+              <span class="field-label">Seats:</span>
+              <div class="seg-group" id="online-seats-group">
+                <button type="button" class="seg-btn active" data-seats="2">2P</button>
+                <button type="button" class="seg-btn" data-seats="3">3P</button>
+                <button type="button" class="seg-btn" data-seats="4">4P</button>
+              </div>
+            </div>
+            <div class="online-btn-row">
+              <button id="btn-create-room" class="arcade-btn btn-gold" type="button">✨ CREATE ROOM</button>
+            </div>
+            <div class="join-row">
+              <input id="input-room-code" class="room-input" type="text" maxlength="5" placeholder="5-LETTER CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button id="btn-join-room" class="arcade-btn btn-emerald" type="button">JOIN</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Pass & Play -->
+        <div class="wood-card mode-card">
+          <div class="mode-card-head">
+            <span class="mode-icon">🤝</span>
+            <div>
+              <h3 class="mode-title">Pass &amp; Play</h3>
+              <p class="mode-desc">Local multiplayer on the same phone or tablet</p>
+            </div>
+          </div>
+          <div class="mode-btn-row">
+            <button class="arcade-btn btn-blue" type="button" data-pass="2">2 PLAYERS</button>
+            <button class="arcade-btn btn-blue" type="button" data-pass="3">3 PLAYERS</button>
+            <button class="arcade-btn btn-blue" type="button" data-pass="4">4 PLAYERS</button>
+          </div>
+        </div>
+
+        <!-- 3. vs Smart Bot -->
+        <div class="wood-card mode-card">
+          <div class="mode-card-head">
+            <span class="mode-icon">🤖</span>
+            <div>
+              <h3 class="mode-title">vs Smart Bot</h3>
+              <p class="mode-desc">Instant solo match against tactical AI opponents</p>
+            </div>
+          </div>
+          <div class="mode-btn-row">
+            <button class="arcade-btn btn-crimson" type="button" data-bot="2">1 vs 1 BOT</button>
+            <button class="arcade-btn btn-crimson" type="button" data-bot="4">4P BOT ROYALE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Social & More Games Bar -->
+      <section class="social-bar">
+        <button id="btn-challenge-lobby" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
+        <button id="btn-more-games-lobby" class="arcade-btn btn-purple" type="button">🎮 MORE GAMES</button>
+      </section>
+    </main>
+
+    <!-- ONLINE WAITING ROOM -->
+    <section id="screen-waiting" class="screen waiting-screen hidden">
+      <div class="wood-card waiting-card">
+        <span class="waiting-badge" id="waiting-role-badge">HOSTING ROOM</span>
+        <h2 class="waiting-title">Room Code</h2>
+        <div class="room-code-display" id="waiting-room-code">-----</div>
+        <p id="waiting-status" class="waiting-status">Waiting for players to join...</p>
+
+        <div id="waiting-players" class="waiting-players"></div>
+
+        <div class="waiting-actions">
+          <button id="btn-copy-link" class="arcade-btn btn-gold" type="button">📋 COPY INVITE LINK</button>
+          <button id="btn-share-room" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
+          <button id="btn-start-online" class="arcade-btn btn-emerald hidden" type="button">▶ START MATCH</button>
+          <button id="btn-leave-room" class="arcade-btn btn-slate" type="button">LEAVE ROOM</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAMEPLAY SCREEN -->
+    <main id="screen-game" class="screen game-screen hidden">
+      <!-- Player HUD Strip -->
+      <section id="players-hud" class="players-hud" aria-label="Players"></section>
+
+      <!-- Royal Wooden Ludo Board -->
+      <section class="board-frame" aria-label="Ludo Board">
+        <div id="ludo-board" class="ludo-board">
+          <!-- 15x15 Grid + Center + Home Bases + Pawns rendered by game.js -->
+        </div>
+      </section>
+
+      <!-- Turn & Dice Control Dock -->
+      <section class="control-dock">
+        <div class="turn-banner" id="turn-banner">
+          <span class="turn-dot" id="turn-dot"></span>
+          <span id="turn-text" class="turn-text">Red's Turn — Roll Dice!</span>
+        </div>
+
+        <div class="dice-dock">
+          <button id="btn-roll" class="dice-trigger" type="button" aria-label="Roll Dice">
+            <div class="dice-3d" id="dice-3d">
+              <div class="dice-face" id="dice-face">🎲</div>
+            </div>
+            <span class="dice-label" id="dice-label">TAP TO ROLL</span>
+          </button>
+
+          <div class="dock-side-actions">
+            <button id="btn-reroll-ad" class="arcade-btn btn-gold btn-sm" type="button" disabled>
+              🎲 RE-ROLL DICE (AD)
+            </button>
+            <button id="btn-pass-turn" class="arcade-btn btn-slate btn-sm hidden" type="button">
+              ⏭️ PASS TURN
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Utility Bar -->
+      <section class="game-footer-bar">
+        <button id="btn-challenge-game" class="arcade-btn btn-telegram btn-sm" type="button">⚔️ CHALLENGE FRIEND</button>
+        <button id="btn-more-games-game" class="arcade-btn btn-purple btn-sm" type="button">🎮 MORE GAMES</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- VICTORY MODAL -->
+  <div id="modal-victory" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="wood-card modal-card">
+      <div class="victory-crown" aria-hidden="true">🏆</div>
+      <h2 id="victory-title" class="modal-title">Match Complete!</h2>
+      <div id="victory-rankings" class="victory-rankings"></div>
+      <div class="modal-actions">
+        <button id="btn-play-again" class="arcade-btn btn-emerald" type="button">🔄 PLAY AGAIN</button>
+        <button id="btn-victory-share" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
+        <button id="btn-victory-menu" class="arcade-btn btn-slate" type="button">🏠 MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="wood-card modal-card">
+      <h2 id="rules-title" class="modal-title">📜 Ludo Express Rules</h2>
+      <ul class="rules-list">
+        <li><strong>Exit Base:</strong> Roll a <strong>6</strong> to move a pawn onto your colored start tile.</li>
+        <li><strong>Bonus Turn:</strong> Rolling a <strong>6</strong>, capturing an opponent, or reaching the center home grants an extra roll!</li>
+        <li><strong>Safe Stars:</strong> Pawns on colored start tiles or <strong>★</strong> star tiles cannot be captured.</li>
+        <li><strong>Exact Home:</strong> You must roll the exact number needed to enter the center crown triangle.</li>
+        <li><strong>Re-Roll (Ad):</strong> Once per turn after rolling, tap <strong>🎲 RE-ROLL DICE (AD)</strong> for a second chance!</li>
+      </ul>
+      <button id="btn-close-rules" class="arcade-btn btn-gold" type="button">GOT IT!</button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>

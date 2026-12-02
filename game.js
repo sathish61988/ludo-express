@@ -1,0 +1,1337 @@
+(() => {
+  "use strict";
+
+  // ---------------------------------------------------------------------------
+  // Telegram WebApp & Monetag Zone 12401858 Integration
+  // ---------------------------------------------------------------------------
+  const tg = window.Telegram?.WebApp;
+  const BOT_APP_URL = "https://t.me/TapZoneArcadeBot/ludoexpress";
+  const ARCADE_URL = "https://t.me/TapZoneArcadeBot/arcade";
+
+  try {
+    tg?.ready?.();
+    tg?.expand?.();
+    tg?.setHeaderColor?.("#3c1f0e");
+    tg?.setBackgroundColor?.("#2c1408");
+  } catch (_) {}
+
+  try {
+    if (typeof window.show_12401858 === "function") {
+      window.show_12401858({
+        type: "inApp",
+        inAppSettings: {
+          frequency: 2,
+          capping: 0.1,
+          interval: 30,
+          timeout: 5,
+          everyPage: false,
+        },
+      });
+    }
+  } catch (_) {}
+
+  async function triggerRewardedAd() {
+    if (typeof window.show_12401858 !== "function") {
+      return true;
+    }
+    try {
+      await Promise.resolve(window.show_12401858());
+      return true;
+    } catch (_) {
+      try {
+        await Promise.resolve(window.show_12401858("pop")).catch(() => {});
+      } catch (_) {}
+      return true;
+    }
+  }
+
+  function openTelegramLink(url) {
+    try {
+      tg?.HapticFeedback?.impactOccurred?.("light");
+    } catch (_) {}
+    if (typeof tg?.openTelegramLink === "function" && url.startsWith("https://t.me/")) {
+      try {
+        tg.openTelegramLink(url);
+        return;
+      } catch (_) {}
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  function shareChallengeLink(roomCode) {
+    const targetUrl = roomCode ? `${BOT_APP_URL}?startapp=${roomCode}` : BOT_APP_URL;
+    const text = roomCode
+      ? `Join my live Ludo Express match! Room Code: ${roomCode}`
+      : "Roll, hop & crown! Play Ludo Express Multiplayer on TapZone Arcade!";
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(targetUrl)}&text=${encodeURIComponent(text)}`;
+    openTelegramLink(shareUrl);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Web Audio API Sound Effects
+  // ---------------------------------------------------------------------------
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function getAudioCtx() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.12, delay = 0) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playDiceRattle() {
+    for (let i = 0; i < 5; i++) {
+      playTone(220 + Math.random() * 240, 0.045, "triangle", 0.08, i * 0.065);
+    }
+  }
+
+  function playPawnStep() {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(360, now);
+    osc.frequency.exponentialRampToValueAtTime(580, now + 0.07);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  function playCapture() {
+    playTone(480, 0.09, "sawtooth", 0.12, 0);
+    playTone(260, 0.14, "sawtooth", 0.14, 0.08);
+    playTone(140, 0.18, "triangle", 0.15, 0.18);
+  }
+
+  function playHomeReached() {
+    playTone(523.25, 0.1, "triangle", 0.12, 0);
+    playTone(659.25, 0.1, "triangle", 0.12, 0.09);
+    playTone(783.99, 0.16, "triangle", 0.14, 0.18);
+  }
+
+  function playVictory() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => playTone(n, 0.24, "triangle", 0.14, idx * 0.11));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ludo Board Geometry & Rules Constants
+  // ---------------------------------------------------------------------------
+  const ALL_COLORS = ["red", "green", "yellow", "blue"];
+  const COLOR_NAMES = {
+    red: "Red",
+    green: "Green",
+    yellow: "Yellow",
+    blue: "Blue",
+  };
+  const COLOR_HEX = {
+    red: "#e62e3d",
+    green: "#16b364",
+    yellow: "#f5a623",
+    blue: "#2575fc",
+  };
+
+  // 52-cell clockwise outer track [row, col]
+  const TRACK = [
+    [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+    [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+    [0, 7],
+    [0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+    [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+    [7, 14],
+    [8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+    [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+    [14, 7],
+    [14, 6], [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+    [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+    [7, 0],
+    [6, 0],
+  ];
+
+  const START_INDEX = { red: 0, green: 13, yellow: 26, blue: 39 };
+  const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+  const STAR_ONLY_INDICES = new Set([8, 21, 34, 47]);
+
+  const HOME_STRETCH = {
+    red: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+    green: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+    yellow: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+    blue: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+  };
+
+  // Percentage [x%, y%] inside 15x15 board for base slots
+  const BASE_SLOT_PCT = {
+    red: [[13.33, 13.33], [26.67, 13.33], [13.33, 26.67], [26.67, 26.67]],
+    green: [[73.33, 13.33], [86.67, 13.33], [73.33, 26.67], [86.67, 26.67]],
+    yellow: [[73.33, 73.33], [86.67, 73.33], [73.33, 86.67], [86.67, 86.67]],
+    blue: [[13.33, 73.33], [26.67, 73.33], [13.33, 86.67], [26.67, 86.67]],
+  };
+
+  const CENTER_HOME_PCT = {
+    red: [42.2, 50],
+    green: [50, 42.2],
+    yellow: [57.8, 50],
+    blue: [50, 57.8],
+  };
+
+  function seatColorsForCount(count) {
+    if (count === 2) return ["red", "yellow"];
+    if (count === 3) return ["red", "green", "yellow"];
+    return ["red", "green", "yellow", "blue"];
+  }
+
+  function getGlobalTrackIndex(color, progress) {
+    if (progress < 0 || progress > 50) return null;
+    return (START_INDEX[color] + progress) % 52;
+  }
+
+  function getPawnBoardPct(color, pawnIndex, progress) {
+    if (progress === -1) {
+      return BASE_SLOT_PCT[color][pawnIndex];
+    }
+    if (progress === 56) {
+      return CENTER_HOME_PCT[color];
+    }
+    let rc;
+    if (progress <= 50) {
+      rc = TRACK[getGlobalTrackIndex(color, progress)];
+    } else {
+      rc = HOME_STRETCH[color][progress - 51];
+    }
+    const x = ((rc[1] + 0.5) / 15) * 100;
+    const y = ((rc[0] + 0.5) / 15) * 100;
+    return [x, y];
+  }
+
+  // ---------------------------------------------------------------------------
+  // DOM References
+  // ---------------------------------------------------------------------------
+  const el = {
+    screenLobby: document.getElementById("screen-lobby"),
+    screenWaiting: document.getElementById("screen-waiting"),
+    screenGame: document.getElementById("screen-game"),
+    modePill: document.getElementById("mode-pill"),
+    btnSound: document.getElementById("btn-sound"),
+    btnRules: document.getElementById("btn-rules"),
+    btnHome: document.getElementById("btn-home"),
+    onlineSeatsGroup: document.getElementById("online-seats-group"),
+    btnCreateRoom: document.getElementById("btn-create-room"),
+    inputRoomCode: document.getElementById("input-room-code"),
+    btnJoinRoom: document.getElementById("btn-join-room"),
+    btnChallengeLobby: document.getElementById("btn-challenge-lobby"),
+    btnMoreGamesLobby: document.getElementById("btn-more-games-lobby"),
+    waitingRoleBadge: document.getElementById("waiting-role-badge"),
+    waitingRoomCode: document.getElementById("waiting-room-code"),
+    waitingStatus: document.getElementById("waiting-status"),
+    waitingPlayers: document.getElementById("waiting-players"),
+    btnCopyLink: document.getElementById("btn-copy-link"),
+    btnShareRoom: document.getElementById("btn-share-room"),
+    btnStartOnline: document.getElementById("btn-start-online"),
+    btnLeaveRoom: document.getElementById("btn-leave-room"),
+    playersHud: document.getElementById("players-hud"),
+    ludoBoard: document.getElementById("ludo-board"),
+    turnDot: document.getElementById("turn-dot"),
+    turnText: document.getElementById("turn-text"),
+    btnRoll: document.getElementById("btn-roll"),
+    dice3d: document.getElementById("dice-3d"),
+    diceFace: document.getElementById("dice-face"),
+    diceLabel: document.getElementById("dice-label"),
+    btnRerollAd: document.getElementById("btn-reroll-ad"),
+    btnPassTurn: document.getElementById("btn-pass-turn"),
+    btnChallengeGame: document.getElementById("btn-challenge-game"),
+    btnMoreGamesGame: document.getElementById("btn-more-games-game"),
+    modalVictory: document.getElementById("modal-victory"),
+    victoryRankings: document.getElementById("victory-rankings"),
+    btnPlayAgain: document.getElementById("btn-play-again"),
+    btnVictoryShare: document.getElementById("btn-victory-share"),
+    btnVictoryMenu: document.getElementById("btn-victory-menu"),
+    modalRules: document.getElementById("modal-rules"),
+    btnCloseRules: document.getElementById("btn-close-rules"),
+    toast: document.getElementById("toast"),
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.toast.classList.add("hidden");
+    }, 2400);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Board Static DOM Construction
+  // ---------------------------------------------------------------------------
+  let pawnsLayer = null;
+  const pawnElements = {}; // `${color}-${idx}` -> HTMLElement
+
+  function buildBoardDom() {
+    el.ludoBoard.innerHTML = "";
+
+    // Build lookup maps for track & home stretch cells
+    const trackCellMap = new Map();
+    TRACK.forEach(([r, c], idx) => trackCellMap.set(`${r},${c}`, idx));
+
+    const homeStretchMap = new Map();
+    for (const color of ALL_COLORS) {
+      HOME_STRETCH[color].forEach(([r, c]) => homeStretchMap.set(`${r},${c}`, color));
+    }
+
+    // Add 4 Home Bases (6x6)
+    for (const color of ALL_COLORS) {
+      const base = document.createElement("div");
+      base.className = `home-base ${color}`;
+      const inner = document.createElement("div");
+      inner.className = "base-inner";
+      for (let i = 0; i < 4; i++) {
+        const slot = document.createElement("div");
+        slot.className = "base-slot";
+        inner.appendChild(slot);
+      }
+      base.appendChild(inner);
+      el.ludoBoard.appendChild(base);
+    }
+
+    // Add Center Home Triangle (3x3)
+    const center = document.createElement("div");
+    center.className = "home-center";
+    const crown = document.createElement("div");
+    crown.className = "home-center-crown";
+    crown.textContent = "👑";
+    center.appendChild(crown);
+    el.ludoBoard.appendChild(center);
+
+    // Add individual track & home-stretch cells
+    for (let r = 0; r < 15; r++) {
+      for (let c = 0; c < 15; c++) {
+        const inTopLeft = r < 6 && c < 6;
+        const inTopRight = r < 6 && c > 8;
+        const inBotLeft = r > 8 && c < 6;
+        const inBotRight = r > 8 && c > 8;
+        const inCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
+        if (inTopLeft || inTopRight || inBotLeft || inBotRight || inCenter) continue;
+
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.style.gridRow = String(r + 1);
+        cell.style.gridColumn = String(c + 1);
+
+        const key = `${r},${c}`;
+        if (trackCellMap.has(key)) {
+          const tIdx = trackCellMap.get(key);
+          for (const color of ALL_COLORS) {
+            if (START_INDEX[color] === tIdx) {
+              cell.classList.add(`start-${color}`);
+            }
+          }
+          if (STAR_ONLY_INDICES.has(tIdx)) {
+            cell.classList.add("safe-star");
+          }
+        } else if (homeStretchMap.has(key)) {
+          cell.classList.add(`track-${homeStretchMap.get(key)}`);
+        }
+
+        el.ludoBoard.appendChild(cell);
+      }
+    }
+
+    // Pawns Overlay Layer
+    pawnsLayer = document.createElement("div");
+    pawnsLayer.className = "pawns-layer";
+    el.ludoBoard.appendChild(pawnsLayer);
+
+    for (const color of ALL_COLORS) {
+      for (let i = 0; i < 4; i++) {
+        const p = document.createElement("button");
+        p.type = "button";
+        p.className = `pawn ${color}`;
+        p.setAttribute("aria-label", `${COLOR_NAMES[color]} pawn ${i + 1}`);
+        p.addEventListener("click", () => onPawnClick(color, i));
+        pawnsLayer.appendChild(p);
+        pawnElements[`${color}-${i}`] = p;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dice Rendering (Pips)
+  // ---------------------------------------------------------------------------
+  const PIP_MAP = {
+    1: [4],
+    2: [0, 8],
+    3: [0, 4, 8],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8],
+  };
+
+  function renderDiceFace(val) {
+    if (!val || val < 1 || val > 6) {
+      el.diceFace.innerHTML = "🎲";
+      return;
+    }
+    const active = new Set(PIP_MAP[val]);
+    let html = "";
+    for (let i = 0; i < 9; i++) {
+      if (active.has(i)) {
+        html += `<span class="pip${val === 1 || val === 6 ? " red-pip" : ""}"></span>`;
+      } else {
+        html += "<span></span>";
+      }
+    }
+    el.diceFace.innerHTML = html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Game State & Match Engine
+  // ---------------------------------------------------------------------------
+  let game = null;
+  let noMoveTimer = null;
+  let botTimer = null;
+  let animLock = false;
+  let lastMatchConfig = null;
+
+  function createInitialGameState({ mode, activeColors, playersMeta }) {
+    const pawns = {};
+    for (const c of ALL_COLORS) {
+      pawns[c] = [-1, -1, -1, -1];
+    }
+    return {
+      mode, // "pass" | "bot" | "online"
+      activeColors,
+      playersMeta, // { [color]: { name, isBot } }
+      pawns,
+      turnIndex: 0,
+      phase: "WAIT_ROLL", // "WAIT_ROLL" | "WAIT_MOVE" | "NO_MOVES_DECIDE" | "GAME_OVER"
+      dice: null,
+      consecutiveSixes: 0,
+      rerollUsedThisTurn: false,
+      rankings: [],
+    };
+  }
+
+  function currentTurnColor() {
+    return game.activeColors[game.turnIndex];
+  }
+
+  function isMyLocalTurn() {
+    if (!game || game.phase === "GAME_OVER") return false;
+    const color = currentTurnColor();
+    const meta = game.playersMeta[color];
+    if (meta?.isBot) return false;
+    if (game.mode === "online") {
+      return color === online.myColor;
+    }
+    return true;
+  }
+
+  function canPawnMove(color, pawnIdx, diceVal) {
+    const pos = game.pawns[color][pawnIdx];
+    if (pos === -1) return diceVal === 6;
+    if (pos >= 0 && pos < 56) return pos + diceVal <= 56;
+    return false;
+  }
+
+  function getMovablePawns(color, diceVal) {
+    const list = [];
+    for (let i = 0; i < 4; i++) {
+      if (canPawnMove(color, i, diceVal)) list.push(i);
+    }
+    return list;
+  }
+
+  function showScreen(name) {
+    el.screenLobby.classList.toggle("hidden", name !== "lobby");
+    el.screenWaiting.classList.toggle("hidden", name !== "waiting");
+    el.screenGame.classList.toggle("hidden", name !== "game");
+    el.btnHome.classList.toggle("hidden", name === "lobby");
+  }
+
+  function startMatch(config) {
+    clearTimers();
+    animLock = false;
+    lastMatchConfig = config;
+    game = createInitialGameState(config);
+
+    if (config.mode === "pass") el.modePill.textContent = `PASS & PLAY (${config.activeColors.length}P)`;
+    else if (config.mode === "bot") el.modePill.textContent = `VS SMART BOT (${config.activeColors.length}P)`;
+    else el.modePill.textContent = `ONLINE ROOM: ${online.roomCode}`;
+
+    el.modalVictory.classList.add("hidden");
+    showScreen("game");
+    renderAll();
+    scheduleBotIfNeeded();
+  }
+
+  function clearTimers() {
+    clearTimeout(noMoveTimer);
+    clearTimeout(botTimer);
+    noMoveTimer = null;
+    botTimer = null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering HUD, Pawns, and Controls
+  // ---------------------------------------------------------------------------
+  function renderHud() {
+    el.playersHud.innerHTML = "";
+    const cur = currentTurnColor();
+    for (const color of ALL_COLORS) {
+      const active = game.activeColors.includes(color);
+      const chip = document.createElement("div");
+      chip.className = "hud-chip";
+      if (!active) chip.classList.add("inactive");
+      else if (color === cur && game.phase !== "GAME_OVER") chip.classList.add("active");
+
+      const meta = game.playersMeta[color];
+      const homeCount = game.pawns[color].filter((p) => p === 56).length;
+      const rankIdx = game.rankings.indexOf(color);
+      const badge = rankIdx >= 0 ? `#${rankIdx + 1} 🏆` : `${homeCount}/4 🏠`;
+
+      chip.innerHTML = `
+        <span class="seat-dot" style="background:${COLOR_HEX[color]}"></span>
+        <span class="hud-name">${active ? meta.name : "Empty"}</span>
+        <span class="hud-score">${active ? badge : "—"}</span>
+      `;
+      el.playersHud.appendChild(chip);
+    }
+  }
+
+  function renderPawns() {
+    const cur = currentTurnColor();
+    const movableSet =
+      game.phase === "WAIT_MOVE" && isMyLocalTurn() && !animLock
+        ? new Set(getMovablePawns(cur, game.dice))
+        : new Set();
+
+    // Group pawns by exact board coordinate key so stacked pawns offset neatly
+    const cellGroups = new Map();
+    for (const color of ALL_COLORS) {
+      const isActive = game.activeColors.includes(color);
+      for (let i = 0; i < 4; i++) {
+        const pEl = pawnElements[`${color}-${i}`];
+        if (!isActive) {
+          pEl.classList.add("hidden");
+          continue;
+        }
+        pEl.classList.remove("hidden");
+        const pos = game.pawns[color][i];
+        const [x, y] = getPawnBoardPct(color, i, pos);
+        const key = pos === -1 ? `base-${color}-${i}` : `${x.toFixed(1)},${y.toFixed(1)}`;
+        if (!cellGroups.has(key)) cellGroups.set(key, []);
+        cellGroups.get(key).push({ color, i, x, y, pEl });
+      }
+    }
+
+    const offsets = [
+      [0, 0],
+      [-1.3, -1.1],
+      [1.3, -1.1],
+      [-1.3, 1.1],
+      [1.3, 1.1],
+    ];
+
+    for (const group of cellGroups.values()) {
+      const multi = group.length > 1;
+      group.forEach((item, idx) => {
+        const [ox, oy] = multi ? offsets[(idx % 4) + 1] : offsets[0];
+        item.pEl.style.left = `${item.x + ox}%`;
+        item.pEl.style.top = `${item.y + oy}%`;
+        item.pEl.style.width = multi ? "4.9%" : "6.2%";
+        item.pEl.style.height = multi ? "4.9%" : "6.2%";
+
+        const isMovable = item.color === cur && movableSet.has(item.i);
+        item.pEl.classList.toggle("movable", isMovable);
+      });
+    }
+  }
+
+  function renderControls() {
+    const cur = currentTurnColor();
+    const meta = game.playersMeta[cur];
+    const myTurn = isMyLocalTurn();
+
+    el.turnDot.style.background = COLOR_HEX[cur];
+
+    if (game.phase === "GAME_OVER") {
+      el.turnText.textContent = "Match Complete!";
+      el.btnRoll.disabled = true;
+      el.btnRerollAd.disabled = true;
+      el.btnPassTurn.classList.add("hidden");
+      return;
+    }
+
+    if (game.phase === "WAIT_ROLL") {
+      el.turnText.textContent = myTurn ? `${meta.name}'s Turn — Roll Dice!` : `Waiting for ${meta.name}...`;
+      el.btnRoll.disabled = !myTurn || animLock;
+      el.diceLabel.textContent = myTurn ? "TAP TO ROLL" : "WAIT...";
+      el.btnRerollAd.disabled = true;
+      el.btnPassTurn.classList.add("hidden");
+    } else if (game.phase === "WAIT_MOVE") {
+      el.turnText.textContent = myTurn
+        ? `${meta.name} rolled ${game.dice} — Tap a glowing pawn!`
+        : `${meta.name} rolled ${game.dice}...`;
+      el.btnRoll.disabled = true;
+      el.diceLabel.textContent = `ROLLED ${game.dice}`;
+      el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
+      el.btnPassTurn.classList.add("hidden");
+    } else if (game.phase === "NO_MOVES_DECIDE") {
+      el.turnText.textContent = `${meta.name} rolled ${game.dice} — No moves!`;
+      el.btnRoll.disabled = true;
+      el.diceLabel.textContent = `NO MOVES`;
+      el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
+      el.btnPassTurn.classList.toggle("hidden", !myTurn);
+    }
+
+    renderDiceFace(game.dice);
+  }
+
+  function renderAll() {
+    if (!game) return;
+    renderHud();
+    renderPawns();
+    renderControls();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Turn & Move Execution (Local + Authoritative Online)
+  // ---------------------------------------------------------------------------
+  function dispatchAction(action, payload = {}) {
+    if (!game || animLock) return;
+    if (game.mode === "online") {
+      if (online.isHost) {
+        hostProcessAction(online.myColor, action, payload);
+      } else {
+        online.sendToHost({ type: "ACTION", action, payload });
+      }
+    } else {
+      executeAction(currentTurnColor(), action, payload);
+    }
+  }
+
+  function executeAction(actorColor, action, payload = {}) {
+    if (!game || game.phase === "GAME_OVER") return;
+    if (actorColor !== currentTurnColor()) return;
+
+    if (action === "ROLL" || action === "REROLL") {
+      if (action === "ROLL" && game.phase !== "WAIT_ROLL") return;
+      if (action === "REROLL" && (game.rerollUsedThisTurn || (game.phase !== "WAIT_MOVE" && game.phase !== "NO_MOVES_DECIDE"))) return;
+      clearTimeout(noMoveTimer);
+      const rollVal = typeof payload.dice === "number" ? payload.dice : Math.floor(Math.random() * 6) + 1;
+      performDiceRollAnimation(rollVal, action === "REROLL");
+      return;
+    }
+
+    if (action === "PASS") {
+      if (game.phase !== "NO_MOVES_DECIDE") return;
+      clearTimeout(noMoveTimer);
+      advanceTurn();
+      return;
+    }
+
+    if (action === "MOVE") {
+      if (game.phase !== "WAIT_MOVE") return;
+      const pawnIdx = payload.pawnIdx;
+      if (!canPawnMove(actorColor, pawnIdx, game.dice)) return;
+      performPawnMove(actorColor, pawnIdx);
+    }
+  }
+
+  function performDiceRollAnimation(rollVal, isReroll) {
+    animLock = true;
+    el.dice3d.classList.add("rolling");
+    playDiceRattle();
+    try {
+      tg?.HapticFeedback?.impactOccurred?.("medium");
+    } catch (_) {}
+
+    if (isReroll) {
+      game.rerollUsedThisTurn = true;
+    }
+
+    setTimeout(() => {
+      el.dice3d.classList.remove("rolling");
+      animLock = false;
+      game.dice = rollVal;
+
+      if (rollVal === 6) {
+        game.consecutiveSixes += 1;
+        if (game.consecutiveSixes >= 3) {
+          showToast(`Three 6s in a row! ${COLOR_NAMES[currentTurnColor()]} forfeits turn.`);
+          renderAll();
+          setTimeout(() => advanceTurn(), 1000);
+          return;
+        }
+      } else {
+        game.consecutiveSixes = 0;
+      }
+
+      const movable = getMovablePawns(currentTurnColor(), rollVal);
+      if (movable.length === 0) {
+        if (isMyLocalTurn() && !game.rerollUsedThisTurn) {
+          game.phase = "NO_MOVES_DECIDE";
+          renderAll();
+          noMoveTimer = setTimeout(() => {
+            if (game && game.phase === "NO_MOVES_DECIDE") {
+              dispatchAction("PASS");
+            }
+          }, 2600);
+        } else {
+          game.phase = "NO_MOVES_DECIDE";
+          renderAll();
+          setTimeout(() => advanceTurn(), 900);
+        }
+        return;
+      }
+
+      game.phase = "WAIT_MOVE";
+      renderAll();
+
+      // Auto-move if human has only 1 valid choice? Keep manual tap for tactile feel unless Bot!
+      scheduleBotIfNeeded();
+    }, 420);
+  }
+
+  async function performPawnMove(color, pawnIdx) {
+    animLock = true;
+    renderControls();
+
+    const startPos = game.pawns[color][pawnIdx];
+    const diceVal = game.dice;
+    const pEl = pawnElements[`${color}-${pawnIdx}`];
+
+    if (startPos === -1) {
+      // Hop out of base to start tile (0)
+      game.pawns[color][pawnIdx] = 0;
+      pEl.classList.add("hopping");
+      playPawnStep();
+      renderPawns();
+      await sleep(190);
+      pEl.classList.remove("hopping");
+    } else {
+      for (let s = 1; s <= diceVal; s++) {
+        game.pawns[color][pawnIdx] = startPos + s;
+        pEl.classList.add("hopping");
+        playPawnStep();
+        renderPawns();
+        await sleep(155);
+        pEl.classList.remove("hopping");
+        await sleep(30);
+      }
+    }
+
+    const endPos = game.pawns[color][pawnIdx];
+    let bonusTurn = diceVal === 6;
+
+    // Check capture on outer track (0..50)
+    if (endPos >= 0 && endPos <= 50) {
+      const gIdx = getGlobalTrackIndex(color, endPos);
+      if (!SAFE_TRACK_INDICES.has(gIdx)) {
+        for (const oppColor of game.activeColors) {
+          if (oppColor === color) continue;
+          for (let oi = 0; oi < 4; oi++) {
+            const oppPos = game.pawns[oppColor][oi];
+            if (oppPos >= 0 && oppPos <= 50 && getGlobalTrackIndex(oppColor, oppPos) === gIdx) {
+              game.pawns[oppColor][oi] = -1;
+              bonusTurn = true;
+              playCapture();
+              showToast(`${COLOR_NAMES[color]} captured ${COLOR_NAMES[oppColor]}!`);
+              try {
+                tg?.HapticFeedback?.notificationOccurred?.("success");
+              } catch (_) {}
+            }
+          }
+        }
+      }
+    }
+
+    // Check reaching Home Center (56)
+    if (endPos === 56) {
+      bonusTurn = true;
+      playHomeReached();
+      showToast(`${COLOR_NAMES[color]} pawn reached Home! 👑`);
+      if (game.pawns[color].every((p) => p === 56) && !game.rankings.includes(color)) {
+        game.rankings.push(color);
+        if (game.rankings.length >= game.activeColors.length - 1) {
+          // Add remaining player(s) to rankings and end game
+          for (const c of game.activeColors) {
+            if (!game.rankings.includes(c)) game.rankings.push(c);
+          }
+          game.phase = "GAME_OVER";
+          animLock = false;
+          renderAll();
+          playVictory();
+          showVictoryModal();
+          return;
+        }
+      }
+    }
+
+    animLock = false;
+    if (bonusTurn && !game.rankings.includes(color)) {
+      game.phase = "WAIT_ROLL";
+      game.dice = null;
+      game.rerollUsedThisTurn = false;
+      renderAll();
+      scheduleBotIfNeeded();
+    } else {
+      advanceTurn();
+    }
+  }
+
+  function advanceTurn() {
+    if (!game || game.phase === "GAME_OVER") return;
+    let next = (game.turnIndex + 1) % game.activeColors.length;
+    let guard = 0;
+    while (game.rankings.includes(game.activeColors[next]) && guard < 4) {
+      next = (next + 1) % game.activeColors.length;
+      guard++;
+    }
+    game.turnIndex = next;
+    game.phase = "WAIT_ROLL";
+    game.dice = null;
+    game.consecutiveSixes = 0;
+    game.rerollUsedThisTurn = false;
+    renderAll();
+    scheduleBotIfNeeded();
+  }
+
+  function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Smart Bot AI
+  // ---------------------------------------------------------------------------
+  function scheduleBotIfNeeded() {
+    clearTimeout(botTimer);
+    if (!game || game.phase === "GAME_OVER") return;
+    if (game.mode === "online" && !online.isHost) return;
+
+    const color = currentTurnColor();
+    if (!game.playersMeta[color]?.isBot) return;
+
+    if (game.phase === "WAIT_ROLL") {
+      botTimer = setTimeout(() => {
+        dispatchAction("ROLL");
+      }, 650);
+    } else if (game.phase === "WAIT_MOVE") {
+      botTimer = setTimeout(() => {
+        const bestIdx = chooseBestBotPawn(color, game.dice);
+        if (bestIdx !== null) dispatchAction("MOVE", { pawnIdx: bestIdx });
+      }, 600);
+    }
+  }
+
+  function isDangerTile(myColor, globalIdx) {
+    if (SAFE_TRACK_INDICES.has(globalIdx)) return false;
+    for (const opp of game.activeColors) {
+      if (opp === myColor) continue;
+      for (let i = 0; i < 4; i++) {
+        const pos = game.pawns[opp][i];
+        if (pos >= 0 && pos <= 50) {
+          const oppG = getGlobalTrackIndex(opp, pos);
+          const dist = (globalIdx - oppG + 52) % 52;
+          if (dist >= 1 && dist <= 6) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function chooseBestBotPawn(color, diceVal) {
+    const movable = getMovablePawns(color, diceVal);
+    if (movable.length === 0) return null;
+    if (movable.length === 1) return movable[0];
+
+    let bestIdx = movable[0];
+    let bestScore = -Infinity;
+
+    for (const idx of movable) {
+      const curPos = game.pawns[color][idx];
+      const nextPos = curPos === -1 ? 0 : curPos + diceVal;
+      let score = 0;
+
+      if (nextPos === 56) score += 120;
+      if (curPos === -1) score += 75;
+
+      if (nextPos >= 0 && nextPos <= 50) {
+        const nextG = getGlobalTrackIndex(color, nextPos);
+        if (SAFE_TRACK_INDICES.has(nextG)) {
+          score += 45;
+        } else {
+          // Check capture
+          for (const opp of game.activeColors) {
+            if (opp === color) continue;
+            for (let oi = 0; oi < 4; oi++) {
+              const oppPos = game.pawns[opp][oi];
+              if (oppPos >= 0 && oppPos <= 50 && getGlobalTrackIndex(opp, oppPos) === nextG) {
+                score += 95;
+              }
+            }
+          }
+          if (isDangerTile(color, nextG)) score -= 28;
+        }
+      } else if (nextPos > 50 && nextPos < 56) {
+        score += 35; // Safe inside home stretch
+      }
+
+      if (curPos >= 0 && curPos <= 50) {
+        const curG = getGlobalTrackIndex(color, curPos);
+        if (isDangerTile(color, curG)) score += 32;
+      }
+
+      score += nextPos * 0.25 + Math.random() * 2;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = idx;
+      }
+    }
+    return bestIdx;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Victory Modal
+  // ---------------------------------------------------------------------------
+  function showVictoryModal() {
+    el.victoryRankings.innerHTML = "";
+    const medals = ["🥇", "🥈", "🥉", "4️⃣"];
+    game.rankings.forEach((color, idx) => {
+      const row = document.createElement("div");
+      row.className = "rank-row";
+      row.innerHTML = `
+        <span>${medals[idx] || ""} ${game.playersMeta[color].name}</span>
+        <span style="color:${COLOR_HEX[color]}">${COLOR_NAMES[color]}</span>
+      `;
+      el.victoryRankings.appendChild(row);
+    });
+    el.modalVictory.classList.remove("hidden");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Online Multiplayer (PeerJS)
+  // ---------------------------------------------------------------------------
+  const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const online = {
+    peer: null,
+    isHost: false,
+    roomCode: "",
+    maxSeats: 2,
+    myColor: null,
+    hostConn: null,
+    guestConns: [], // { conn, color, name }
+    seats: [], // { color, name, isHost }
+  };
+
+  function generateRoomCode() {
+    let code = "";
+    for (let i = 0; i < 5; i++) {
+      code += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+    }
+    return code;
+  }
+
+  function getLocalPlayerName() {
+    const tgName = tg?.initDataUnsafe?.user?.first_name;
+    return tgName ? tgName.slice(0, 12) : "You";
+  }
+
+  function destroyPeer() {
+    try {
+      online.hostConn?.close?.();
+    } catch (_) {}
+    for (const g of online.guestConns) {
+      try {
+        g.conn?.close?.();
+      } catch (_) {}
+    }
+    try {
+      online.peer?.destroy?.();
+    } catch (_) {}
+    online.peer = null;
+    online.hostConn = null;
+    online.guestConns = [];
+    online.seats = [];
+    online.myColor = null;
+  }
+
+  function renderWaitingRoom() {
+    el.waitingRoleBadge.textContent = online.isHost ? "HOSTING ROOM" : "JOINED ROOM";
+    el.waitingRoomCode.textContent = online.roomCode;
+    const allowedColors = seatColorsForCount(online.maxSeats);
+    el.waitingPlayers.innerHTML = "";
+
+    allowedColors.forEach((color) => {
+      const seat = online.seats.find((s) => s.color === color);
+      const div = document.createElement("div");
+      div.className = "waiting-seat";
+      div.innerHTML = `
+        <span class="seat-dot" style="background:${COLOR_HEX[color]}"></span>
+        <span>${seat ? seat.name : "Waiting..."}</span>
+      `;
+      el.waitingPlayers.appendChild(div);
+    });
+
+    const connectedCount = online.seats.length;
+    el.waitingStatus.textContent = online.isHost
+      ? `${connectedCount}/${online.maxSeats} players connected. Share the link or start!`
+      : `Connected (${connectedCount}/${online.maxSeats}). Waiting for host to start...`;
+
+    el.btnStartOnline.classList.toggle("hidden", !(online.isHost && connectedCount >= 2));
+  }
+
+  function createOnlineRoom(maxSeats) {
+    if (typeof window.Peer === "undefined") {
+      showToast("PeerJS is still loading. Please try again.");
+      return;
+    }
+    destroyPeer();
+    online.isHost = true;
+    online.maxSeats = maxSeats;
+    online.roomCode = generateRoomCode();
+    const colors = seatColorsForCount(maxSeats);
+    online.myColor = colors[0];
+    online.seats = [{ color: colors[0], name: `${getLocalPlayerName()} (Host)` }];
+
+    showScreen("waiting");
+    renderWaitingRoom();
+    el.waitingStatus.textContent = "Connecting to PeerJS network...";
+
+    const peer = new window.Peer(`ludoexp-${online.roomCode}`);
+    online.peer = peer;
+
+    peer.on("open", () => {
+      renderWaitingRoom();
+      showToast(`Room ${online.roomCode} ready!`);
+    });
+
+    peer.on("connection", (conn) => {
+      conn.on("data", (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "JOIN") {
+          const used = new Set(online.seats.map((s) => s.color));
+          const freeColor = colors.find((c) => !used.has(c));
+          if (!freeColor) {
+            conn.send({ type: "ROOM_FULL" });
+            return;
+          }
+          const guestName = String(msg.name || "Friend").slice(0, 12);
+          online.guestConns.push({ conn, color: freeColor, name: guestName });
+          online.seats.push({ color: freeColor, name: guestName });
+
+          conn.send({
+            type: "WELCOME",
+            roomCode: online.roomCode,
+            yourColor: freeColor,
+            maxSeats: online.maxSeats,
+            seats: online.seats,
+          });
+          broadcastToGuests({
+            type: "LOBBY_UPDATE",
+            maxSeats: online.maxSeats,
+            seats: online.seats,
+          });
+          renderWaitingRoom();
+          showToast(`${guestName} joined!`);
+        } else if (msg.type === "ACTION") {
+          const guest = online.guestConns.find((g) => g.conn === conn);
+          if (guest) {
+            hostProcessAction(guest.color, msg.action, msg.payload || {});
+          }
+        }
+      });
+
+      conn.on("close", () => {
+        const idx = online.guestConns.findIndex((g) => g.conn === conn);
+        if (idx >= 0) {
+          const [removed] = online.guestConns.splice(idx, 1);
+          online.seats = online.seats.filter((s) => s.color !== removed.color);
+          broadcastToGuests({
+            type: "LOBBY_UPDATE",
+            maxSeats: online.maxSeats,
+            seats: online.seats,
+          });
+          if (!el.screenWaiting.classList.contains("hidden")) {
+            renderWaitingRoom();
+          }
+          showToast(`${removed.name} disconnected.`);
+        }
+      });
+    });
+
+    peer.on("error", (err) => {
+      showToast(`Network error: ${err?.type || "retry"}`);
+    });
+  }
+
+  function joinOnlineRoom(rawCode) {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (code.length !== 5) {
+      showToast("Enter a 5-letter room code.");
+      return;
+    }
+    if (typeof window.Peer === "undefined") {
+      showToast("PeerJS is still loading. Please try again.");
+      return;
+    }
+    destroyPeer();
+    online.isHost = false;
+    online.roomCode = code;
+    showScreen("waiting");
+    el.waitingRoleBadge.textContent = "JOINING ROOM";
+    el.waitingRoomCode.textContent = code;
+    el.waitingStatus.textContent = "Connecting to host...";
+    el.btnStartOnline.classList.add("hidden");
+
+    const peer = new window.Peer();
+    online.peer = peer;
+
+    peer.on("open", () => {
+      const conn = peer.connect(`ludoexp-${code}`, { reliable: true });
+      online.hostConn = conn;
+      online.sendToHost = (data) => {
+        if (conn.open) conn.send(data);
+      };
+
+      conn.on("open", () => {
+        conn.send({ type: "JOIN", name: getLocalPlayerName() });
+      });
+
+      conn.on("data", (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "ROOM_FULL") {
+          showToast("Room is already full.");
+          destroyPeer();
+          showScreen("lobby");
+        } else if (msg.type === "WELCOME") {
+          online.myColor = msg.yourColor;
+          online.maxSeats = msg.maxSeats;
+          online.seats = msg.seats;
+          renderWaitingRoom();
+        } else if (msg.type === "LOBBY_UPDATE") {
+          online.maxSeats = msg.maxSeats;
+          online.seats = msg.seats;
+          renderWaitingRoom();
+        } else if (msg.type === "START_MATCH") {
+          startMatch(msg.config);
+        } else if (msg.type === "EXEC_ACTION") {
+          executeAction(msg.actorColor, msg.action, msg.payload || {});
+        }
+      });
+
+      conn.on("close", () => {
+        showToast("Disconnected from host.");
+      });
+    });
+
+    peer.on("error", () => {
+      showToast(`Could not find room ${code}.`);
+    });
+  }
+
+  function broadcastToGuests(data) {
+    for (const g of online.guestConns) {
+      if (g.conn.open) g.conn.send(data);
+    }
+  }
+
+  function hostProcessAction(actorColor, action, payload) {
+    if (!game || actorColor !== currentTurnColor()) return;
+    const finalPayload = { ...payload };
+    if (action === "ROLL" || action === "REROLL") {
+      finalPayload.dice = Math.floor(Math.random() * 6) + 1;
+    }
+    broadcastToGuests({
+      type: "EXEC_ACTION",
+      actorColor,
+      action,
+      payload: finalPayload,
+    });
+    executeAction(actorColor, action, finalPayload);
+  }
+
+  function startOnlineMatchAsHost() {
+    if (!online.isHost || online.seats.length < 2) return;
+    const activeColors = online.seats.map((s) => s.color);
+    const playersMeta = {};
+    for (const s of online.seats) {
+      playersMeta[s.color] = { name: s.name, isBot: false };
+    }
+    const config = { mode: "online", activeColors, playersMeta };
+    broadcastToGuests({ type: "START_MATCH", config });
+    startMatch(config);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Listeners
+  // ---------------------------------------------------------------------------
+  function onPawnClick(color, pawnIdx) {
+    if (!game || game.phase !== "WAIT_MOVE" || animLock) return;
+    if (!isMyLocalTurn()) return;
+    if (color !== currentTurnColor()) return;
+    if (!canPawnMove(color, pawnIdx, game.dice)) return;
+    dispatchAction("MOVE", { pawnIdx });
+  }
+
+  el.btnRoll.addEventListener("click", () => {
+    if (!isMyLocalTurn() || animLock) return;
+    dispatchAction("ROLL");
+  });
+
+  el.btnPassTurn.addEventListener("click", () => {
+    if (!isMyLocalTurn() || animLock) return;
+    dispatchAction("PASS");
+  });
+
+  el.btnRerollAd.addEventListener("click", async () => {
+    if (!isMyLocalTurn() || animLock || game?.rerollUsedThisTurn) return;
+    el.btnRerollAd.disabled = true;
+    clearTimeout(noMoveTimer);
+    await triggerRewardedAd();
+    dispatchAction("REROLL");
+  });
+
+  // Lobby Mode Controls
+  let selectedOnlineSeats = 2;
+  el.onlineSeatsGroup.addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    selectedOnlineSeats = Number(btn.dataset.seats) || 2;
+    el.onlineSeatsGroup.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+  });
+
+  el.btnCreateRoom.addEventListener("click", () => createOnlineRoom(selectedOnlineSeats));
+  el.btnJoinRoom.addEventListener("click", () => joinOnlineRoom(el.inputRoomCode.value));
+  el.inputRoomCode.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") joinOnlineRoom(el.inputRoomCode.value);
+  });
+
+  document.querySelectorAll("[data-pass]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const count = Number(btn.dataset.pass);
+      const activeColors = seatColorsForCount(count);
+      const playersMeta = {};
+      activeColors.forEach((c) => {
+        playersMeta[c] = { name: COLOR_NAMES[c], isBot: false };
+      });
+      startMatch({ mode: "pass", activeColors, playersMeta });
+    });
+  });
+
+  document.querySelectorAll("[data-bot]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const count = Number(btn.dataset.bot);
+      const activeColors = seatColorsForCount(count);
+      const playersMeta = {};
+      activeColors.forEach((c, idx) => {
+        playersMeta[c] = idx === 0
+          ? { name: getLocalPlayerName(), isBot: false }
+          : { name: `Bot ${COLOR_NAMES[c]}`, isBot: true };
+      });
+      startMatch({ mode: "bot", activeColors, playersMeta });
+    });
+  });
+
+  // Waiting Room Controls
+  el.btnCopyLink.addEventListener("click", () => {
+    const url = `${BOT_APP_URL}?startapp=${online.roomCode}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast("Challenge link copied!")).catch(() => showToast(url));
+    } else {
+      showToast(url);
+    }
+  });
+  el.btnShareRoom.addEventListener("click", () => shareChallengeLink(online.roomCode));
+  el.btnStartOnline.addEventListener("click", startOnlineMatchAsHost);
+  el.btnLeaveRoom.addEventListener("click", () => {
+    destroyPeer();
+    showScreen("lobby");
+  });
+
+  // Top & Utility Buttons
+  el.btnSound.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    el.btnSound.textContent = soundEnabled ? "🔊" : "🔇";
+  });
+  el.btnRules.addEventListener("click", () => el.modalRules.classList.remove("hidden"));
+  el.btnCloseRules.addEventListener("click", () => el.modalRules.classList.add("hidden"));
+  el.btnHome.addEventListener("click", () => {
+    clearTimers();
+    destroyPeer();
+    game = null;
+    el.modePill.textContent = "ROYAL ARCADE";
+    el.modalVictory.classList.add("hidden");
+    showScreen("lobby");
+  });
+
+  el.btnChallengeLobby.addEventListener("click", () => shareChallengeLink(""));
+  el.btnChallengeGame.addEventListener("click", () => shareChallengeLink(game?.mode === "online" ? online.roomCode : ""));
+  el.btnVictoryShare.addEventListener("click", () => shareChallengeLink(""));
+
+  el.btnMoreGamesLobby.addEventListener("click", () => openTelegramLink(ARCADE_URL));
+  el.btnMoreGamesGame.addEventListener("click", () => openTelegramLink(ARCADE_URL));
+
+  el.btnPlayAgain.addEventListener("click", () => {
+    if (game?.mode === "online") {
+      if (online.isHost) startOnlineMatchAsHost();
+      else showToast("Waiting for host to restart...");
+    } else if (lastMatchConfig) {
+      startMatch(lastMatchConfig);
+    }
+  });
+
+  el.btnVictoryMenu.addEventListener("click", () => {
+    el.modalVictory.classList.add("hidden");
+    el.btnHome.click();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Init Board & Check Telegram Deep Link (?startapp=ROOMCODE)
+  // ---------------------------------------------------------------------------
+  buildBoardDom();
+  renderDiceFace(null);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const startParam =
+    tg?.initDataUnsafe?.start_param ||
+    urlParams.get("tgWebAppStartParam") ||
+    urlParams.get("startapp") ||
+    urlParams.get("room") ||
+    "";
+
+  const cleanCode = String(startParam).trim().toUpperCase();
+  if (/^[A-Z0-9]{5}$/.test(cleanCode)) {
+    el.inputRoomCode.value = cleanCode;
+    setTimeout(() => joinOnlineRoom(cleanCode), 350);
+  }
+})();
