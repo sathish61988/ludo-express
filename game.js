@@ -1515,6 +1515,27 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Lobby Profile Badge & Interactive Showcase Dice
+  // ---------------------------------------------------------------------------
+  const profileNameEl = document.getElementById("player-profile-name");
+  if (profileNameEl) {
+    const tgFirst = tg?.initDataUnsafe?.user?.first_name;
+    profileNameEl.textContent = tgFirst ? tgFirst.slice(0, 16) : "Royal Player";
+  }
+
+  const heroDiceBtn = document.getElementById("hero-dice-btn");
+  const heroCube = document.getElementById("hero-cube");
+  if (heroDiceBtn && heroCube) {
+    heroDiceBtn.addEventListener("click", () => {
+      playDiceRattle();
+      heroCube.classList.remove("fast-spin");
+      void heroCube.offsetWidth;
+      heroCube.classList.add("fast-spin");
+      setTimeout(() => heroCube.classList.remove("fast-spin"), 680);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Init Board & Check Telegram Deep Link (?startapp=ROOMCODE)
   // ---------------------------------------------------------------------------
   buildBoardDom();

@@ -18,63 +18,91 @@
   </div>
 
   <div class="app-shell">
-    <!-- Top Compact Header -->
+    <!-- Top Royal HUD Bar -->
     <header class="top-bar">
-      <div class="brand-lockup">
-        <span class="brand-crown" aria-hidden="true">👑</span>
-        <div class="brand-text">
-          <h1 class="brand-title">LUDO EXPRESS</h1>
-          <span id="mode-pill" class="mode-pill">3D ROYAL ARCADE</span>
+      <div class="player-hud-badge">
+        <div class="avatar-crown-ring" aria-hidden="true">
+          <span class="avatar-crown-top">👑</span>
+          <span class="avatar-face">🦁</span>
+        </div>
+        <div class="player-hud-info">
+          <span id="player-profile-name" class="player-hud-name">Royal Player</span>
+          <div class="player-status-row">
+            <span class="online-dot" aria-hidden="true"></span>
+            <span class="online-label">ONLINE</span>
+            <span id="mode-pill" class="mode-pill">3D ROYAL</span>
+          </div>
         </div>
       </div>
       <div class="top-actions">
-        <button id="btn-music" class="icon-btn" type="button" aria-label="Toggle music" title="Music">🎵</button>
-        <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound effects" title="SFX">🔊</button>
-        <button id="btn-rules" class="icon-btn" type="button" aria-label="Game rules" title="Rules">❓</button>
-        <button id="btn-home" class="icon-btn hidden" type="button" aria-label="Back to menu" title="Menu">🏠</button>
+        <button id="btn-music" class="jewel-btn jewel-emerald" type="button" aria-label="Toggle music" title="Music">🎵</button>
+        <button id="btn-sound" class="jewel-btn jewel-sapphire" type="button" aria-label="Toggle sound effects" title="SFX">🔊</button>
+        <button id="btn-rules" class="jewel-btn jewel-ruby" type="button" aria-label="Game rules" title="Rules">?</button>
+        <button id="btn-home" class="jewel-btn jewel-gold hidden" type="button" aria-label="Back to menu" title="Menu">🏠</button>
       </div>
     </header>
 
     <!-- LOBBY / HOME SCREEN -->
     <main id="screen-lobby" class="screen lobby-screen">
-      <section class="hero-banner">
-        <div class="hero-showcase" aria-hidden="true">
-          <div class="hero-pawn red"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-          <div class="hero-pawn green"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-          <div class="hero-center-piece">
-            <div class="hero-crown">👑</div>
-            <div class="hero-cube-scene">
-              <div class="hero-cube">
-                <div class="hc-face hc-1"><span class="pip red-pip"></span></div>
-                <div class="hc-face hc-2"><span class="pip"></span><span class="pip"></span></div>
-                <div class="hc-face hc-3"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                <div class="hc-face hc-4"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                <div class="hc-face hc-5"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                <div class="hc-face hc-6"><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span></div>
-              </div>
-            </div>
+      <!-- Grand Royal Ribbon Crest & 3D Mini-Board Showcase -->
+      <section class="royal-hero">
+        <div class="ribbon-crest">
+          <div class="ribbon-wing left" aria-hidden="true"></div>
+          <div class="ribbon-body">
+            <h1 class="crest-title">LUDO EXPRESS</h1>
           </div>
-          <div class="hero-pawn yellow"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-          <div class="hero-pawn blue"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+          <div class="ribbon-wing right" aria-hidden="true"></div>
         </div>
-        <h2 class="hero-heading">Roll, Hop &amp; Crown!</h2>
-        <p class="hero-sub">Play live with friends via Telegram link, Pass &amp; Play, or vs Smart Bots.</p>
+        <div class="crest-plaque">👑 ROYAL 3D MULTIPLAYER 👑</div>
+
+        <div class="showcase-stage">
+          <div class="sunbeams" aria-hidden="true"></div>
+          <div class="mini-board-3d" aria-hidden="true">
+            <div class="mb-quad red"></div>
+            <div class="mb-quad green"></div>
+            <div class="mb-quad yellow"></div>
+            <div class="mb-quad blue"></div>
+            <div class="mb-center"></div>
+          </div>
+          <div class="hero-showcase">
+            <div class="hero-pawn red" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+            <div class="hero-pawn green" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+            <button id="hero-dice-btn" class="hero-dice-btn" type="button" aria-label="Spin showcase 3D dice">
+              <div class="hero-cube-scene">
+                <div class="hero-cube" id="hero-cube">
+                  <div class="hc-face hc-1"><span class="pip red-pip"></span></div>
+                  <div class="hc-face hc-2"><span class="pip"></span><span class="pip"></span></div>
+                  <div class="hc-face hc-3"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+                  <div class="hc-face hc-4"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+                  <div class="hc-face hc-5"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+                  <div class="hc-face hc-6"><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span></div>
+                </div>
+              </div>
+            </button>
+            <div class="hero-pawn yellow" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+            <div class="hero-pawn blue" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+          </div>
+        </div>
       </section>
 
-      <!-- Mode Cards -->
+      <!-- Colorful Glossy 3D Mode Tiles -->
       <section class="mode-cards" aria-label="Game Modes">
-        <!-- 1. Online Room -->
-        <div class="wood-card mode-card">
+        <!-- 1. Featured Online Multiplayer Card (Rich Emerald & Burnished Gold) -->
+        <div class="arcade-tile tile-emerald mode-card">
+          <span class="corner-ribbon ribbon-gold">LIVE P2P</span>
           <div class="mode-card-head">
-            <span class="mode-icon">🌐</span>
+            <div class="badge-3d badge-emerald" aria-hidden="true">
+              <span class="b3d-main">🌐</span>
+              <span class="b3d-sub">👑</span>
+            </div>
             <div>
-              <h3 class="mode-title">Online Room</h3>
-              <p class="mode-desc">Live P2P multiplayer via room code or Telegram Challenge link</p>
+              <h3 class="mode-title">Online Multiplayer</h3>
+              <p class="mode-desc">Live room code or instant Telegram Challenge</p>
             </div>
           </div>
           <div class="online-controls">
             <div class="player-count-row">
-              <span class="field-label">Seats:</span>
+              <span class="field-label">Players:</span>
               <div class="seg-group" id="online-seats-group">
                 <button type="button" class="seg-btn active" data-seats="2">2P</button>
                 <button type="button" class="seg-btn" data-seats="3">3P</button>
@@ -82,7 +110,7 @@
               </div>
             </div>
             <div class="online-btn-row">
-              <button id="btn-create-room" class="arcade-btn btn-gold" type="button">✨ CREATE ROOM</button>
+              <button id="btn-create-room" class="arcade-btn btn-gold btn-sheen" type="button">✨ CREATE ROOM</button>
             </div>
             <div class="join-row">
               <input id="input-room-code" class="room-input" type="text" maxlength="5" placeholder="5-LETTER CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
@@ -91,42 +119,48 @@
           </div>
         </div>
 
-        <!-- 2. Pass & Play -->
-        <div class="wood-card mode-card">
-          <div class="mode-card-head">
-            <span class="mode-icon">🤝</span>
-            <div>
-              <h3 class="mode-title">Pass &amp; Play</h3>
-              <p class="mode-desc">Local multiplayer on the same phone or tablet</p>
+        <!-- 2-Column Vibrant Action Row -->
+        <div class="mode-grid-2col">
+          <!-- Left Tile: Pass & Play (Royal Sapphire Blue) -->
+          <div class="arcade-tile tile-sapphire mode-card compact-tile">
+            <span class="corner-ribbon ribbon-cyan">LOCAL</span>
+            <div class="compact-head">
+              <div class="badge-3d badge-sapphire" aria-hidden="true">
+                <span class="b3d-main">👥</span>
+              </div>
+              <h3 class="mode-title">PASS &amp; PLAY</h3>
+              <p class="mode-desc">Same device</p>
+            </div>
+            <div class="compact-btn-row">
+              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="2">2P</button>
+              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="3">3P</button>
+              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="4">4P</button>
             </div>
           </div>
-          <div class="mode-btn-row">
-            <button class="arcade-btn btn-blue" type="button" data-pass="2">2 PLAYERS</button>
-            <button class="arcade-btn btn-blue" type="button" data-pass="3">3 PLAYERS</button>
-            <button class="arcade-btn btn-blue" type="button" data-pass="4">4 PLAYERS</button>
-          </div>
-        </div>
 
-        <!-- 3. vs Smart Bot -->
-        <div class="wood-card mode-card">
-          <div class="mode-card-head">
-            <span class="mode-icon">🤖</span>
-            <div>
-              <h3 class="mode-title">vs Smart Bot</h3>
-              <p class="mode-desc">Instant solo match against tactical AI opponents</p>
+          <!-- Right Tile: vs Smart Bot (Royal Ruby & Magenta) -->
+          <div class="arcade-tile tile-ruby mode-card compact-tile">
+            <span class="corner-ribbon ribbon-pink">VS AI</span>
+            <div class="compact-head">
+              <div class="badge-3d badge-ruby" aria-hidden="true">
+                <span class="b3d-main">🏆</span>
+                <span class="b3d-sub">🤖</span>
+              </div>
+              <h3 class="mode-title">VS SMART BOT</h3>
+              <p class="mode-desc">Instant solo</p>
             </div>
-          </div>
-          <div class="mode-btn-row">
-            <button class="arcade-btn btn-crimson" type="button" data-bot="2">1 vs 1 BOT</button>
-            <button class="arcade-btn btn-crimson" type="button" data-bot="4">4P BOT ROYALE</button>
+            <div class="compact-btn-row">
+              <button class="arcade-btn btn-crimson btn-compact" type="button" data-bot="2">1v1</button>
+              <button class="arcade-btn btn-crimson btn-compact" type="button" data-bot="4">4P ROYALE</button>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Social & More Games Bar -->
+      <!-- Chunky 3D Bottom Action Dock -->
       <section class="social-bar">
-        <button id="btn-challenge-lobby" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
-        <button id="btn-more-games-lobby" class="arcade-btn btn-purple" type="button">🎮 MORE GAMES</button>
+        <button id="btn-challenge-lobby" class="arcade-btn btn-telegram dock-btn" type="button">⚔️ CHALLENGE FRIEND</button>
+        <button id="btn-more-games-lobby" class="arcade-btn btn-purple dock-btn" type="button">🎮 MORE GAMES</button>
       </section>
     </main>
 
