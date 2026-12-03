@@ -613,6 +613,45 @@
   let botIdlePokeTimer = null;
   let botEventPokeTimer = null;
   let pokeBubbleTimer = null;
+  let matchTimerInterval = null;
+  let matchElapsedSec = 0;
+  let matchTimerRunning = false;
+  const TIER_STORAGE_KEY = "ludoExpress_championshipTier_v1";
+  let championshipTier = 1;
+  try {
+    championshipTier = Math.max(1, parseInt(localStorage.getItem(TIER_STORAGE_KEY) || "1", 10) || 1);
+  } catch (_) {}
+
+  function formatMatchClock(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function updateModePillDisplay() {
+    if (!game || !el.modePill) return;
+    const base =
+      game.mode === "pass"
+        ? `PASS & PLAY (${game.activeColors.length}P)`
+        : game.mode === "bot"
+          ? `VS SMART BOT (${game.activeColors.length}P)`
+          : `ONLINE: ${online.roomCode}`;
+    el.modePill.textContent = `${base} • LV ${championshipTier} • ⏱️ ${formatMatchClock(matchElapsedSec)}`;
+  }
+
+  function startMatchClock() {
+    clearInterval(matchTimerInterval);
+    matchElapsedSec = 0;
+    matchTimerRunning = true;
+    matchTimerInterval = setInterval(() => {
+      if (!matchTimerRunning || !game || game.phase === "GAME_OVER") return;
+      if (el.screenGame.classList.contains("hidden")) return;
+      if (!el.modalVictory.classList.contains("hidden")) return;
+      if (el.modalRules && !el.modalRules.classList.contains("hidden")) return;
+      matchElapsedSec += 1;
+      updateModePillDisplay();
+    }, 1000);
+  }
   let animLock = false;
   let isDiceRolling = false;
   let rollRequestPending = false;
@@ -718,6 +757,8 @@
 
     el.modalVictory.classList.add("hidden");
     showScreen("game");
+    startMatchClock();
+    updateModePillDisplay();
     renderAll();
     scheduleBotIfNeeded();
     scheduleHumanIdlePoke();
@@ -729,11 +770,14 @@
     clearTimeout(rollPendingTimer);
     clearTimeout(botIdlePokeTimer);
     clearTimeout(botEventPokeTimer);
+    clearInterval(matchTimerInterval);
+    matchTimerRunning = false;
     noMoveTimer = null;
     botTimer = null;
     rollPendingTimer = null;
     botIdlePokeTimer = null;
     botEventPokeTimer = null;
+    matchTimerInterval = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -1513,7 +1557,17 @@
   // ---------------------------------------------------------------------------
   function showVictoryModal() {
     clearTimeout(botIdlePokeTimer);
+    matchTimerRunning = false;
     closePokePopover();
+
+    const winnerColor = game.rankings[0];
+    if (winnerColor && !game.playersMeta[winnerColor]?.isBot) {
+      championshipTier += 1;
+      try {
+        localStorage.setItem(TIER_STORAGE_KEY, String(championshipTier));
+      } catch (_) {}
+    }
+
     el.victoryRankings.innerHTML = "";
     const medals = ["🥇", "🥈", "🥉", "4️⃣"];
     game.rankings.forEach((color, idx) => {
