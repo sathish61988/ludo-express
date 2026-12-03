@@ -385,6 +385,9 @@
     turnDot: document.getElementById("turn-dot"),
     turnText: document.getElementById("turn-text"),
     btnRoll: document.getElementById("btn-roll"),
+    diceUnit: document.getElementById("dice-unit"),
+    diceTray: document.getElementById("dice-tray"),
+    diceScene: document.getElementById("dice-scene"),
     dice3d: document.getElementById("dice-3d"),
     diceFace: document.getElementById("dice-face"),
     diceLabel: document.getElementById("dice-label"),
@@ -558,7 +561,7 @@
   function renderDiceFace(val, animate = false) {
     if (!el.dice3d) return;
     if (!val || val < 1 || val > 6) {
-      el.dice3d.style.transform = "rotateX(-16deg) rotateY(22deg) rotateZ(0deg)";
+      el.dice3d.style.transform = `rotateX(-14deg) rotateY(18deg) rotateX(${diceSpinX}deg) rotateY(${diceSpinY}deg)`;
       return;
     }
     const [tx, ty] = CUBE_FACE_ROT[val];
@@ -567,7 +570,7 @@
       diceSpinY += 720;
       diceSpinZ += 360;
     }
-    el.dice3d.style.transform = `rotateX(${diceSpinX + tx}deg) rotateY(${diceSpinY + ty}deg) rotateZ(${diceSpinZ}deg)`;
+    el.dice3d.style.transform = `rotateX(-14deg) rotateY(18deg) rotateX(${diceSpinX + tx}deg) rotateY(${diceSpinY + ty}deg) rotateZ(${diceSpinZ}deg)`;
   }
 
   // ---------------------------------------------------------------------------
@@ -576,7 +579,10 @@
   let game = null;
   let noMoveTimer = null;
   let botTimer = null;
+  let rollPendingTimer = null;
   let animLock = false;
+  let isDiceRolling = false;
+  let rollRequestPending = false;
   let lastMatchConfig = null;
 
   function createInitialGameState({ mode, activeColors, playersMeta }) {
@@ -613,6 +619,12 @@
     return true;
   }
 
+  function canLocalPlayerRollDice() {
+    if (!game || game.phase !== "WAIT_ROLL" || animLock || isDiceRolling || rollRequestPending) return false;
+    if (!el.modalVictory.classList.contains("hidden") || !el.modalRules.classList.contains("hidden")) return false;
+    return isMyLocalTurn();
+  }
+
   function canPawnMove(color, pawnIdx, diceVal) {
     const pos = game.pawns[color][pawnIdx];
     if (pos === -1) return diceVal === 6;
@@ -633,11 +645,15 @@
     el.screenWaiting.classList.toggle("hidden", name !== "waiting");
     el.screenGame.classList.toggle("hidden", name !== "game");
     el.btnHome.classList.toggle("hidden", name === "lobby");
+    document.body.classList.toggle("in-game", name === "game");
   }
 
   function startMatch(config) {
     clearTimers();
     animLock = false;
+    isDiceRolling = false;
+    rollRequestPending = false;
+    el.diceTray?.classList.remove("is-rolling", "dice-landed", "is-pressing");
     lastMatchConfig = config;
     game = createInitialGameState(config);
 
@@ -654,8 +670,10 @@
   function clearTimers() {
     clearTimeout(noMoveTimer);
     clearTimeout(botTimer);
+    clearTimeout(rollPendingTimer);
     noMoveTimer = null;
     botTimer = null;
+    rollPendingTimer = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -739,40 +757,69 @@
     const cur = currentTurnColor();
     const meta = game.playersMeta[cur];
     const myTurn = isMyLocalTurn();
+    const canRoll = canLocalPlayerRollDice();
 
     el.turnDot.style.background = COLOR_HEX[cur];
+
+    if (el.diceTray) {
+      el.diceTray.classList.toggle("can-roll", canRoll);
+      el.diceTray.classList.toggle("is-rolling", isDiceRolling);
+      el.diceTray.classList.toggle("is-disabled", !canRoll);
+      el.diceTray.setAttribute("aria-disabled", String(!canRoll));
+      el.diceTray.tabIndex = canRoll ? 0 : -1;
+    }
+    if (el.diceUnit) {
+      el.diceUnit.classList.toggle("can-roll", canRoll);
+      el.diceUnit.classList.toggle("is-disabled", !canRoll);
+    }
 
     if (game.phase === "GAME_OVER") {
       el.turnText.textContent = "Match Complete!";
       el.btnRoll.disabled = true;
+      el.diceLabel.textContent = "DONE";
       el.btnRerollAd.disabled = true;
       el.btnPassTurn.classList.add("hidden");
       return;
     }
 
     if (game.phase === "WAIT_ROLL") {
-      el.turnText.textContent = myTurn ? `${meta.name}'s Turn — Roll Dice!` : `Waiting for ${meta.name}...`;
-      el.btnRoll.disabled = !myTurn || animLock;
-      el.diceLabel.textContent = myTurn ? "TAP TO ROLL" : "WAIT...";
+      const turnLead = meta.name === "You" ? "Your Turn" : `${meta.name}'s Turn`;
+      el.turnText.textContent = isDiceRolling
+        ? `${meta.name} is rolling...`
+        : myTurn
+          ? `${turnLead} — Tap Dice!`
+          : `Waiting for ${meta.name}...`;
+      el.btnRoll.disabled = !canRoll;
+      el.diceLabel.textContent = isDiceRolling
+        ? "ROLLING..."
+        : canRoll
+          ? "TAP DICE"
+          : meta?.isBot
+            ? "BOT TURN"
+            : "WAIT...";
       el.btnRerollAd.disabled = true;
       el.btnPassTurn.classList.add("hidden");
     } else if (game.phase === "WAIT_MOVE") {
-      el.turnText.textContent = myTurn
-        ? `${meta.name} rolled ${game.dice} — Tap a glowing pawn!`
-        : `${meta.name} rolled ${game.dice}...`;
+      el.turnText.textContent = isDiceRolling
+        ? `${meta.name} is re-rolling...`
+        : myTurn
+          ? `${meta.name} rolled ${game.dice} — Tap a glowing pawn!`
+          : `${meta.name} rolled ${game.dice}...`;
       el.btnRoll.disabled = true;
-      el.diceLabel.textContent = `ROLLED ${game.dice}`;
+      el.diceLabel.textContent = isDiceRolling ? "ROLLING..." : `ROLLED ${game.dice}`;
       el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
       el.btnPassTurn.classList.add("hidden");
     } else if (game.phase === "NO_MOVES_DECIDE") {
       el.turnText.textContent = `${meta.name} rolled ${game.dice} — No moves!`;
       el.btnRoll.disabled = true;
-      el.diceLabel.textContent = `NO MOVES`;
+      el.diceLabel.textContent = isDiceRolling ? "ROLLING..." : "NO MOVES";
       el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
       el.btnPassTurn.classList.toggle("hidden", !myTurn);
     }
 
-    renderDiceFace(game.dice);
+    if (!isDiceRolling) {
+      renderDiceFace(game.dice);
+    }
   }
 
   function renderAll() {
@@ -786,11 +833,21 @@
   // Turn & Move Execution (Local + Authoritative Online)
   // ---------------------------------------------------------------------------
   function dispatchAction(action, payload = {}) {
-    if (!game || animLock) return;
+    if (!game || animLock || isDiceRolling) return;
+    if (action === "ROLL" && !canLocalPlayerRollDice()) return;
     if (game.mode === "online") {
       if (online.isHost) {
         hostProcessAction(online.myColor, action, payload);
       } else {
+        if (action === "ROLL") {
+          rollRequestPending = true;
+          clearTimeout(rollPendingTimer);
+          rollPendingTimer = setTimeout(() => {
+            rollRequestPending = false;
+            renderControls();
+          }, 4000);
+          renderControls();
+        }
         online.sendToHost({ type: "ACTION", action, payload });
       }
     } else {
@@ -799,13 +856,15 @@
   }
 
   function executeAction(actorColor, action, payload = {}) {
-    if (!game || game.phase === "GAME_OVER") return;
+    if (!game || game.phase === "GAME_OVER" || animLock || isDiceRolling) return;
     if (actorColor !== currentTurnColor()) return;
 
     if (action === "ROLL" || action === "REROLL") {
       if (action === "ROLL" && game.phase !== "WAIT_ROLL") return;
       if (action === "REROLL" && (game.rerollUsedThisTurn || (game.phase !== "WAIT_MOVE" && game.phase !== "NO_MOVES_DECIDE"))) return;
       clearTimeout(noMoveTimer);
+      clearTimeout(rollPendingTimer);
+      rollRequestPending = false;
       const rollVal = typeof payload.dice === "number" ? payload.dice : Math.floor(Math.random() * 6) + 1;
       performDiceRollAnimation(rollVal, action === "REROLL");
       return;
@@ -827,19 +886,31 @@
   }
 
   function performDiceRollAnimation(rollVal, isReroll) {
+    rollRequestPending = false;
     animLock = true;
+    isDiceRolling = true;
+    if (el.diceTray) {
+      el.diceTray.classList.remove("dice-landed", "is-pressing");
+      el.diceTray.classList.add("is-rolling");
+    }
+    if (isReroll) {
+      game.rerollUsedThisTurn = true;
+    }
+    renderControls();
     renderDiceFace(rollVal, true);
     playDiceRattle();
     try {
       tg?.HapticFeedback?.impactOccurred?.("medium");
     } catch (_) {}
 
-    if (isReroll) {
-      game.rerollUsedThisTurn = true;
-    }
-
     setTimeout(() => {
+      isDiceRolling = false;
       animLock = false;
+      if (el.diceTray) {
+        el.diceTray.classList.remove("is-rolling");
+        el.diceTray.classList.add("dice-landed");
+        setTimeout(() => el.diceTray?.classList.remove("dice-landed"), 260);
+      }
       game.dice = rollVal;
 
       if (rollVal === 6) {
@@ -877,7 +948,7 @@
 
       // Auto-move if human has only 1 valid choice? Keep manual tap for tactile feel unless Bot!
       scheduleBotIfNeeded();
-    }, 420);
+    }, 490);
   }
 
   async function performPawnMove(color, pawnIdx) {
@@ -980,6 +1051,8 @@
 
   function advanceTurn() {
     if (!game || game.phase === "GAME_OVER") return;
+    isDiceRolling = false;
+    rollRequestPending = false;
     let next = (game.turnIndex + 1) % game.activeColors.length;
     let guard = 0;
     while (game.rankings.includes(game.activeColors[next]) && guard < 4) {
@@ -1335,7 +1408,7 @@
   }
 
   function hostProcessAction(actorColor, action, payload) {
-    if (!game || actorColor !== currentTurnColor()) return;
+    if (!game || animLock || isDiceRolling || actorColor !== currentTurnColor()) return;
     const finalPayload = { ...payload };
     if (action === "ROLL" || action === "REROLL") {
       finalPayload.dice = Math.floor(Math.random() * 6) + 1;
@@ -1372,9 +1445,70 @@
     dispatchAction("MOVE", { pawnIdx });
   }
 
-  el.btnRoll.addEventListener("click", () => {
-    if (!isMyLocalTurn() || animLock) return;
+  let diceTouchStart = null;
+  let lastDiceTouchAt = 0;
+
+  function triggerLocalDiceRoll(e) {
+    if (e && e._ludoDiceHandled) return;
+    if (e) e._ludoDiceHandled = true;
+    if (!canLocalPlayerRollDice()) return;
     dispatchAction("ROLL");
+  }
+
+  function bindDirectDiceTarget(targetEl) {
+    if (!targetEl) return;
+    targetEl.addEventListener("touchstart", (e) => {
+      if (e._ludoDiceTouchStart) return;
+      e._ludoDiceTouchStart = true;
+      if (!canLocalPlayerRollDice()) {
+        diceTouchStart = null;
+        return;
+      }
+      const t = e.touches && e.touches[0];
+      diceTouchStart = t ? { x: t.clientX, y: t.clientY } : { x: 0, y: 0 };
+      el.diceTray?.classList.add("is-pressing");
+    }, { passive: true });
+
+    targetEl.addEventListener("touchend", (e) => {
+      if (e._ludoDiceTouchEnd) return;
+      e._ludoDiceTouchEnd = true;
+      el.diceTray?.classList.remove("is-pressing");
+      if (!diceTouchStart) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      const dx = t ? Math.abs(t.clientX - diceTouchStart.x) : 0;
+      const dy = t ? Math.abs(t.clientY - diceTouchStart.y) : 0;
+      diceTouchStart = null;
+      if (dx > 20 || dy > 20) return;
+      if (!canLocalPlayerRollDice()) return;
+      lastDiceTouchAt = Date.now();
+      e.preventDefault();
+      triggerLocalDiceRoll(e);
+    }, { passive: false });
+
+    targetEl.addEventListener("touchcancel", () => {
+      diceTouchStart = null;
+      el.diceTray?.classList.remove("is-pressing");
+    }, { passive: true });
+
+    targetEl.addEventListener("click", (e) => {
+      if (Date.now() - lastDiceTouchAt < 450) return;
+      triggerLocalDiceRoll(e);
+    });
+  }
+
+  bindDirectDiceTarget(el.dice3d);
+  bindDirectDiceTarget(el.diceTray);
+  bindDirectDiceTarget(el.diceLabel);
+
+  el.diceTray?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      triggerLocalDiceRoll(e);
+    }
+  });
+
+  el.btnRoll.addEventListener("click", (e) => {
+    triggerLocalDiceRoll(e);
   });
 
   el.btnPassTurn.addEventListener("click", () => {
@@ -1482,11 +1616,20 @@
     localStorage.setItem(STORAGE_SFX_KEY, String(soundEnabled));
     syncAudioButtons();
   });
-  el.btnRules.addEventListener("click", () => el.modalRules.classList.remove("hidden"));
-  el.btnCloseRules.addEventListener("click", () => el.modalRules.classList.add("hidden"));
+  el.btnRules.addEventListener("click", () => {
+    el.modalRules.classList.remove("hidden");
+    if (game) renderControls();
+  });
+  el.btnCloseRules.addEventListener("click", () => {
+    el.modalRules.classList.add("hidden");
+    if (game) renderControls();
+  });
   el.btnHome.addEventListener("click", () => {
     clearTimers();
     destroyPeer();
+    animLock = false;
+    isDiceRolling = false;
+    rollRequestPending = false;
     game = null;
     el.modePill.textContent = "ROYAL ARCADE";
     el.modalVictory.classList.add("hidden");

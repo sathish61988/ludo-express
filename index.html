@@ -199,16 +199,15 @@
 
       <!-- Turn & 3D Dice Control Dock -->
       <section class="control-dock">
-        <div class="turn-banner" id="turn-banner">
-          <span class="turn-dot" id="turn-dot"></span>
-          <span id="turn-text" class="turn-text">Red's Turn — Roll Dice!</span>
-        </div>
-
         <div class="dice-dock">
-          <button id="btn-roll" class="dice-trigger" type="button" aria-label="Roll Dice">
-            <div class="dice-tray">
-              <div class="dice-scene">
+          <div class="dice-unit" id="dice-unit">
+            <div class="dice-tray" id="dice-tray" role="button" tabindex="0" aria-label="Tap dice to roll" aria-disabled="false">
+              <span class="dice-pulse-ring" aria-hidden="true"></span>
+              <div class="dice-scene" id="dice-scene">
                 <div class="dice-cube" id="dice-3d">
+                  <span class="cube-core core-xy" aria-hidden="true"></span>
+                  <span class="cube-core core-xz" aria-hidden="true"></span>
+                  <span class="cube-core core-yz" aria-hidden="true"></span>
                   <div class="cube-face face-1" id="dice-face">
                     <span></span><span></span><span></span>
                     <span></span><span class="pip red-pip"></span><span></span>
@@ -242,16 +241,28 @@
                 </div>
               </div>
             </div>
-            <span class="dice-label" id="dice-label">TAP TO ROLL</span>
-          </button>
+            <span class="dice-label" id="dice-label">TAP DICE</span>
+          </div>
 
-          <div class="dock-side-actions">
-            <button id="btn-reroll-ad" class="arcade-btn btn-gold btn-sm" type="button" disabled>
-              🎲 RE-ROLL DICE (AD)
-            </button>
-            <button id="btn-pass-turn" class="arcade-btn btn-slate btn-sm hidden" type="button">
-              ⏭️ PASS TURN
-            </button>
+          <div class="dock-side-panel">
+            <div class="turn-banner" id="turn-banner">
+              <span class="turn-dot" id="turn-dot"></span>
+              <span id="turn-text" class="turn-text">Red's Turn — Roll Dice!</span>
+            </div>
+
+            <div class="dock-side-actions">
+              <button id="btn-roll" class="arcade-btn btn-emerald btn-sm btn-roll-main" type="button">
+                🎲 ROLL DICE
+              </button>
+              <div class="dock-secondary-actions">
+                <button id="btn-reroll-ad" class="arcade-btn btn-gold btn-sm" type="button" disabled>
+                  🎲 RE-ROLL (AD)
+                </button>
+                <button id="btn-pass-turn" class="arcade-btn btn-slate btn-sm hidden" type="button">
+                  ⏭️ PASS TURN
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
