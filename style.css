@@ -1089,6 +1089,7 @@ body.in-game .jewel-btn {
 }
 
 .hud-chip {
+  position: relative;
   padding: 4px 5px;
   border-radius: 12px;
   background: linear-gradient(180deg, #7f401a, #4d2109);
@@ -1099,6 +1100,44 @@ body.in-game .jewel-btn {
   align-items: center;
   gap: 1.5px;
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hud-chip.pokeable {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hud-chip.pokeable:hover {
+  border-color: rgba(255, 232, 138, 0.85);
+}
+
+.hud-chip.pokeable:active {
+  transform: scale(0.96);
+}
+
+.hud-poke-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 10px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+  pointer-events: none;
+}
+
+.hud-chip.poked {
+  animation: hudPokeWobble 0.62s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes hudPokeWobble {
+  0% { transform: scale(1) rotate(0deg); }
+  18% { transform: scale(1.09) rotate(-6deg); }
+  36% { transform: scale(1.07) rotate(6deg); }
+  54% { transform: scale(1.05) rotate(-4deg); }
+  74% { transform: scale(1.02) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 .hud-chip.active {
@@ -1558,13 +1597,13 @@ body.in-game .jewel-btn {
   flex-shrink: 0;
 }
 
-/* Brass-Rimmed Felt Dice Tray (82x82, 86x86 wide) + Tactile 3D Cube */
+/* Brass-Rimmed Felt Dice Tray (84x84) + Tactile 3D Cube */
 .dice-tray {
-  --cube-size: 54px;
-  --cube-half: 27px;
+  --cube-size: 56px;
+  --cube-half: 28px;
   position: relative;
-  width: 82px;
-  height: 82px;
+  width: 84px;
+  height: 84px;
   border-radius: 18px;
   background: radial-gradient(circle at 38% 32%, #1d9a5c 0%, #0d5a34 65%, #06381e 100%);
   border: 2.5px solid #e6a930;
@@ -1904,6 +1943,168 @@ body.in-game .jewel-btn {
   color: var(--text-muted);
 }
 
+/* Fun Poke Popover, Comic Speech Bubble & Flying Emoji FX */
+.poke-popover {
+  position: fixed;
+  z-index: 45;
+  width: min(324px, calc(100vw - 16px));
+  padding: 9px 9px 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #984f22 0%, #5c270b 100%);
+  border: 2.5px solid var(--brass-bright);
+  box-shadow: 0 14px 30px rgba(18, 6, 1, 0.72), inset 0 1px 0 rgba(255, 248, 210, 0.45);
+  animation: pokePopReveal 0.16s ease-out;
+}
+
+.poke-popover-arrow {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #984f22;
+  border-left: 2.5px solid var(--brass-bright);
+  border-top: 2.5px solid var(--brass-bright);
+  pointer-events: none;
+}
+
+.poke-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.poke-popover-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff8d6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poke-popover-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 230, 140, 0.7);
+  background: rgba(34, 12, 2, 0.65);
+  color: #fffaf0;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.poke-phrases-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.poke-phrase-btn {
+  padding: 6px 6px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 238, 168, 0.7);
+  border-bottom: 3px solid #6b3b06;
+  background: linear-gradient(180deg, #fff6cf 0%, #f6c453 100%);
+  color: #3a1905;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.poke-phrase-btn:active {
+  transform: translateY(2px);
+  border-bottom-width: 1.5px;
+}
+
+.poke-bubble {
+  position: fixed;
+  z-index: 48;
+  max-width: min(332px, calc(100vw - 16px));
+  padding: 7px 13px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff7d6 100%);
+  border: 2.5px solid #3a1905;
+  box-shadow: 0 5px 0 #f59e0b, 0 10px 20px rgba(18, 6, 1, 0.55);
+  color: #3a1905;
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+  animation: comicBubblePop 0.24s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.poke-bubble-arrow {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #ffffff;
+  border-left: 2.5px solid #3a1905;
+  border-top: 2.5px solid #3a1905;
+}
+
+.poke-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 49;
+}
+
+.poke-emoji-particle {
+  position: fixed;
+  font-size: 19px;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+  animation: pokeEmojiFly 1.05s cubic-bezier(0.18, 0.85, 0.35, 1) forwards;
+}
+
+@keyframes pokePopReveal {
+  from { opacity: 0; transform: translateY(-4px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes comicBubblePop {
+  0% { opacity: 0; transform: scale(0.75) translateY(-6px); }
+  70% { opacity: 1; transform: scale(1.06) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes pokeEmojiFly {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6) rotate(0deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--px)), calc(-50% + var(--py))) scale(1.25) rotate(var(--prot));
+    opacity: 0;
+  }
+}
+
 /* Toast */
 .toast {
   position: fixed;
@@ -1923,23 +2124,6 @@ body.in-game .jewel-btn {
   max-width: 92vw;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-@media (min-width: 420px) {
-  .dice-tray {
-    width: 86px;
-    height: 86px;
-    --cube-size: 58px;
-    --cube-half: 29px;
-  }
-  .cube-face .pip {
-    width: 11px;
-    height: 11px;
-  }
-  .cube-face.face-1 .pip.red-pip {
-    width: 17px;
-    height: 17px;
-  }
 }
 
 @media (max-width: 375px) {

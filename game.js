@@ -264,6 +264,29 @@
     notes.forEach((n, idx) => playTone(n, 0.24, "triangle", 0.14, idx * 0.11));
   }
 
+  function playPokeBoing() {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const boing = ctx.createOscillator();
+    const bGain = ctx.createGain();
+    boing.type = "sine";
+    boing.frequency.setValueAtTime(320, now);
+    boing.frequency.exponentialRampToValueAtTime(760, now + 0.11);
+    boing.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+    bGain.gain.setValueAtTime(0.001, now);
+    bGain.gain.linearRampToValueAtTime(0.15, now + 0.014);
+    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    boing.connect(bGain);
+    bGain.connect(ctx.destination);
+    boing.start(now);
+    boing.stop(now + 0.24);
+
+    playTone(1046.5, 0.18, "triangle", 0.09, 0.08);
+    playTone(1318.5, 0.2, "sine", 0.08, 0.13);
+  }
+
   // ---------------------------------------------------------------------------
   // Ludo Board Geometry & Rules Constants
   // ---------------------------------------------------------------------------
@@ -402,6 +425,13 @@
     btnVictoryMenu: document.getElementById("btn-victory-menu"),
     modalRules: document.getElementById("modal-rules"),
     btnCloseRules: document.getElementById("btn-close-rules"),
+    pokePopover: document.getElementById("poke-popover"),
+    pokePopoverTitle: document.getElementById("poke-popover-title"),
+    pokePopoverClose: document.getElementById("poke-popover-close"),
+    pokePhrasesGrid: document.getElementById("poke-phrases-grid"),
+    pokeBubble: document.getElementById("poke-bubble"),
+    pokeBubbleText: document.getElementById("poke-bubble-text"),
+    pokeFxLayer: document.getElementById("poke-fx-layer"),
     toast: document.getElementById("toast"),
   };
 
@@ -580,10 +610,29 @@
   let noMoveTimer = null;
   let botTimer = null;
   let rollPendingTimer = null;
+  let botIdlePokeTimer = null;
+  let botEventPokeTimer = null;
+  let pokeBubbleTimer = null;
   let animLock = false;
   let isDiceRolling = false;
   let rollRequestPending = false;
   let lastMatchConfig = null;
+  let lastLocalPokeAt = 0;
+  let lastBotPokeAt = 0;
+  let activePokeState = null; // { color, fromIndex, toIndex }
+  const pokedUntilByColor = {};
+
+  const POKE_COOLDOWN_MS = 2000;
+  const POKE_PHRASES = [
+    { text: "Hey, quick!", emoji: "⏰" },
+    { text: "Roll fast!", emoji: "🎲" },
+    { text: "Too slow!", emoji: "🐢" },
+    { text: "Watch out!", emoji: "👀" },
+    { text: "Haha, missed!", emoji: "😂" },
+    { text: "Boom! Incoming!", emoji: "💥" },
+    { text: "Oops! Unlucky!", emoji: "😜" },
+    { text: "Nice move!", emoji: "👏" },
+  ];
 
   function createInitialGameState({ mode, activeColors, playersMeta }) {
     const pawns = {};
@@ -641,6 +690,7 @@
   }
 
   function showScreen(name) {
+    closePokePopover();
     el.screenLobby.classList.toggle("hidden", name !== "lobby");
     el.screenWaiting.classList.toggle("hidden", name !== "waiting");
     el.screenGame.classList.toggle("hidden", name !== "game");
@@ -650,9 +700,14 @@
 
   function startMatch(config) {
     clearTimers();
+    closePokePopover();
+    hidePokeBubble();
     animLock = false;
     isDiceRolling = false;
     rollRequestPending = false;
+    lastLocalPokeAt = 0;
+    lastBotPokeAt = 0;
+    for (const c of ALL_COLORS) delete pokedUntilByColor[c];
     el.diceTray?.classList.remove("is-rolling", "dice-landed", "is-pressing");
     lastMatchConfig = config;
     game = createInitialGameState(config);
@@ -665,23 +720,36 @@
     showScreen("game");
     renderAll();
     scheduleBotIfNeeded();
+    scheduleHumanIdlePoke();
   }
 
   function clearTimers() {
     clearTimeout(noMoveTimer);
     clearTimeout(botTimer);
     clearTimeout(rollPendingTimer);
+    clearTimeout(botIdlePokeTimer);
+    clearTimeout(botEventPokeTimer);
     noMoveTimer = null;
     botTimer = null;
     rollPendingTimer = null;
+    botIdlePokeTimer = null;
+    botEventPokeTimer = null;
   }
 
   // ---------------------------------------------------------------------------
   // Rendering HUD, Pawns, and Controls
   // ---------------------------------------------------------------------------
+  function isColorPokeable(color) {
+    if (!game || !game.activeColors.includes(color)) return false;
+    if (game.mode === "online") return color !== online.myColor;
+    if (game.mode === "bot") return Boolean(game.playersMeta[color]?.isBot);
+    return game.activeColors.length >= 2;
+  }
+
   function renderHud() {
     el.playersHud.innerHTML = "";
     const cur = currentTurnColor();
+    const now = Date.now();
     for (const color of ALL_COLORS) {
       const active = game.activeColors.includes(color);
       const chip = document.createElement("div");
@@ -694,8 +762,24 @@
       const rankIdx = game.rankings.indexOf(color);
       const badge = rankIdx >= 0 ? `#${rankIdx + 1} 🏆` : `${homeCount}/4 🏠`;
 
+      const pokeable = active && isColorPokeable(color);
+      if (active) {
+        chip.dataset.color = color;
+        chip.dataset.playerIndex = String(game.activeColors.indexOf(color));
+      }
+      if (pokeable) {
+        chip.classList.add("pokeable");
+        chip.setAttribute("role", "button");
+        chip.tabIndex = 0;
+        chip.setAttribute("aria-label", `Poke ${meta.name}`);
+      }
+      if (active && now < (pokedUntilByColor[color] || 0)) {
+        chip.classList.add("poked");
+      }
+
       const avatarIcon = active ? (meta.isBot ? "🤖" : "👑") : "";
       chip.innerHTML = `
+        ${pokeable ? '<span class="hud-poke-badge" aria-hidden="true">💬</span>' : ""}
         <span class="hud-avatar" style="background:${COLOR_HEX[color]}">${avatarIcon}</span>
         <span class="hud-name">${active ? meta.name : "Empty"}</span>
         <span class="hud-score">${active ? badge : "—"}</span>
@@ -886,6 +970,7 @@
   }
 
   function performDiceRollAnimation(rollVal, isReroll) {
+    clearTimeout(botIdlePokeTimer);
     rollRequestPending = false;
     animLock = true;
     isDiceRolling = true;
@@ -918,6 +1003,9 @@
         if (game.consecutiveSixes >= 3) {
           showToast(`Three 6s in a row! ${COLOR_NAMES[currentTurnColor()]} forfeits turn.`);
           renderAll();
+          if (game.mode === "bot" && !game.playersMeta[currentTurnColor()]?.isBot) {
+            scheduleBotReactionPoke(currentTurnColor(), [POKE_PHRASES[4], POKE_PHRASES[6]], 240);
+          }
           setTimeout(() => advanceTurn(), 1000);
           return;
         }
@@ -930,6 +1018,9 @@
         if (isMyLocalTurn() && !game.rerollUsedThisTurn) {
           game.phase = "NO_MOVES_DECIDE";
           renderAll();
+          if (game.mode === "bot" && !game.playersMeta[currentTurnColor()]?.isBot) {
+            scheduleBotReactionPoke(currentTurnColor(), [POKE_PHRASES[4], POKE_PHRASES[6]], 280);
+          }
           noMoveTimer = setTimeout(() => {
             if (game && game.phase === "NO_MOVES_DECIDE") {
               dispatchAction("PASS");
@@ -1007,6 +1098,13 @@
               try {
                 tg?.HapticFeedback?.notificationOccurred?.("success");
               } catch (_) {}
+              if (game.mode === "bot") {
+                if (game.playersMeta[color]?.isBot) {
+                  scheduleBotSpecificPoke(color, oppColor, [POKE_PHRASES[5], POKE_PHRASES[4], POKE_PHRASES[6]], 280);
+                } else {
+                  scheduleBotReactionPoke(color, [POKE_PHRASES[7], POKE_PHRASES[3]], 320);
+                }
+              }
             }
           }
         }
@@ -1020,6 +1118,14 @@
       spawnFxBurst(fxX, fxY, COLOR_HEX[color]);
       triggerBoardShake();
       showToast(`${COLOR_NAMES[color]} pawn reached Home! 👑`);
+      if (game.mode === "bot") {
+        if (game.playersMeta[color]?.isBot) {
+          const humanColor = game.activeColors.find((c) => !game.playersMeta[c]?.isBot);
+          if (humanColor) scheduleBotSpecificPoke(color, humanColor, [POKE_PHRASES[3], POKE_PHRASES[5]], 320);
+        } else {
+          scheduleBotReactionPoke(color, [POKE_PHRASES[7]], 340);
+        }
+      }
       if (game.pawns[color].every((p) => p === 56) && !game.rankings.includes(color)) {
         game.rankings.push(color);
         if (game.rankings.length >= game.activeColors.length - 1) {
@@ -1044,6 +1150,7 @@
       game.rerollUsedThisTurn = false;
       renderAll();
       scheduleBotIfNeeded();
+      scheduleHumanIdlePoke();
     } else {
       advanceTurn();
     }
@@ -1051,6 +1158,7 @@
 
   function advanceTurn() {
     if (!game || game.phase === "GAME_OVER") return;
+    clearTimeout(botIdlePokeTimer);
     isDiceRolling = false;
     rollRequestPending = false;
     let next = (game.turnIndex + 1) % game.activeColors.length;
@@ -1066,6 +1174,7 @@
     game.rerollUsedThisTurn = false;
     renderAll();
     scheduleBotIfNeeded();
+    scheduleHumanIdlePoke();
   }
 
   function sleep(ms) {
@@ -1163,9 +1272,248 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 4-Player Fun Poke & Banter System
+  // ---------------------------------------------------------------------------
+  function buildPokePopover() {
+    if (!el.pokePhrasesGrid) return;
+    el.pokePhrasesGrid.innerHTML = "";
+    POKE_PHRASES.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "poke-phrase-btn";
+      btn.dataset.phraseIdx = String(idx);
+      btn.textContent = `${item.text} ${item.emoji}`;
+      el.pokePhrasesGrid.appendChild(btn);
+    });
+  }
+
+  function closePokePopover() {
+    activePokeState = null;
+    if (el.pokePopover) el.pokePopover.classList.add("hidden");
+  }
+
+  function hidePokeBubble() {
+    clearTimeout(pokeBubbleTimer);
+    pokeBubbleTimer = null;
+    if (el.pokeBubble) el.pokeBubble.classList.add("hidden");
+  }
+
+  function resolvePokeSenderIndex(targetColor) {
+    if (!game) return 0;
+    if (game.mode === "online") {
+      return Math.max(0, game.activeColors.indexOf(online.myColor));
+    }
+    if (game.mode === "bot") {
+      const humanIdx = game.activeColors.findIndex((c) => !game.playersMeta[c]?.isBot);
+      return humanIdx >= 0 ? humanIdx : 0;
+    }
+    const targetIdx = game.activeColors.indexOf(targetColor);
+    if (targetIdx !== game.turnIndex) return game.turnIndex;
+    const altIdx = game.activeColors.findIndex((_, idx) => idx !== targetIdx);
+    return altIdx >= 0 ? altIdx : 0;
+  }
+
+  function openPokePopover(chipEl, color) {
+    if (!game || !el.pokePopover || !chipEl) return;
+    if (activePokeState && activePokeState.color === color && !el.pokePopover.classList.contains("hidden")) {
+      closePokePopover();
+      return;
+    }
+    const toIndex = game.activeColors.indexOf(color);
+    if (toIndex < 0) return;
+    const fromIndex = resolvePokeSenderIndex(color);
+    const meta = game.playersMeta[color];
+    activePokeState = { color, fromIndex, toIndex };
+
+    if (el.pokePopoverTitle) {
+      el.pokePopoverTitle.textContent = `Poke ${meta?.name || COLOR_NAMES[color]}`;
+    }
+
+    el.pokePopover.classList.remove("hidden");
+    const chipRect = chipEl.getBoundingClientRect();
+    const popW = el.pokePopover.offsetWidth;
+    const popH = el.pokePopover.offsetHeight;
+    const desiredLeft = chipRect.left + chipRect.width / 2 - popW / 2;
+    const clampedLeft = Math.max(8, Math.min(window.innerWidth - popW - 8, desiredLeft));
+    const clampedTop = Math.min(window.innerHeight - popH - 12, chipRect.bottom + 8);
+    el.pokePopover.style.left = `${clampedLeft}px`;
+    el.pokePopover.style.top = `${clampedTop}px`;
+    hidePokeBubble();
+
+    const arrowEl = el.pokePopover.querySelector(".poke-popover-arrow");
+    if (arrowEl) {
+      const arrowX = Math.max(18, Math.min(popW - 18, chipRect.left + chipRect.width / 2 - clampedLeft));
+      arrowEl.style.left = `${arrowX}px`;
+    }
+  }
+
+  function spawnPokeParticles(chipEl, emoji) {
+    if (!el.pokeFxLayer || !chipEl) return;
+    const rect = chipEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const glyphs = [emoji || "💬", "✨", emoji || "💬"];
+    const count = 9;
+    for (let i = 0; i < count; i++) {
+      const span = document.createElement("span");
+      span.className = "poke-emoji-particle";
+      span.textContent = glyphs[i % glyphs.length];
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const dist = 36 + Math.random() * 42;
+      const px = Math.cos(angle) * dist;
+      const py = Math.sin(angle) * dist - 14;
+      span.style.left = `${cx}px`;
+      span.style.top = `${cy}px`;
+      span.style.setProperty("--px", `${px.toFixed(1)}px`);
+      span.style.setProperty("--py", `${py.toFixed(1)}px`);
+      span.style.setProperty("--prot", `${Math.round((Math.random() - 0.5) * 65)}deg`);
+      el.pokeFxLayer.appendChild(span);
+      setTimeout(() => span.remove(), 1100);
+    }
+  }
+
+  function showPokeBubble(chipEl, senderName, targetName, text, emoji) {
+    if (!el.pokeBubble || !el.pokeBubbleText) return;
+    const cleanText = String(text || "").trim();
+    const cleanEmoji = String(emoji || "").trim();
+    const phrase = cleanEmoji && !cleanText.includes(cleanEmoji)
+      ? `${cleanText} ${cleanEmoji}`.trim()
+      : cleanText || cleanEmoji;
+    el.pokeBubbleText.textContent = `${senderName} → ${targetName}: ${phrase}`;
+    el.pokeBubble.classList.remove("hidden");
+
+    const anchorRect = chipEl
+      ? chipEl.getBoundingClientRect()
+      : el.playersHud.getBoundingClientRect();
+    const bW = el.pokeBubble.offsetWidth;
+    const bH = el.pokeBubble.offsetHeight;
+    const desiredLeft = anchorRect.left + anchorRect.width / 2 - bW / 2;
+    const clampedLeft = Math.max(8, Math.min(window.innerWidth - bW - 8, desiredLeft));
+    const topPos = Math.min(window.innerHeight - bH - 14, anchorRect.bottom + 9);
+    el.pokeBubble.style.left = `${clampedLeft}px`;
+    el.pokeBubble.style.top = `${topPos}px`;
+
+    const arrowEl = el.pokeBubble.querySelector(".poke-bubble-arrow");
+    if (arrowEl) {
+      const arrowX = Math.max(18, Math.min(bW - 18, anchorRect.left + anchorRect.width / 2 - clampedLeft));
+      arrowEl.style.left = `${arrowX}px`;
+    }
+
+    clearTimeout(pokeBubbleTimer);
+    pokeBubbleTimer = setTimeout(() => {
+      el.pokeBubble.classList.add("hidden");
+    }, 2600);
+  }
+
+  function triggerPokeEffect(fromIndex, toIndex, text, emoji) {
+    if (!game) return;
+    const fromColor = game.activeColors[fromIndex] || ALL_COLORS[fromIndex];
+    const toColor = game.activeColors[toIndex] || ALL_COLORS[toIndex];
+    if (!fromColor || !toColor) return;
+
+    const senderName = game.playersMeta[fromColor]?.name || COLOR_NAMES[fromColor];
+    const targetName = game.playersMeta[toColor]?.name || COLOR_NAMES[toColor];
+    const targetChip = el.playersHud?.querySelector(`.hud-chip[data-color="${toColor}"]`);
+
+    if (targetChip) {
+      pokedUntilByColor[toColor] = Date.now() + 650;
+      targetChip.classList.remove("poked");
+      void targetChip.offsetWidth;
+      targetChip.classList.add("poked");
+      setTimeout(() => targetChip.classList.remove("poked"), 650);
+    }
+
+    playPokeBoing();
+    try {
+      tg?.HapticFeedback?.impactOccurred?.("light");
+    } catch (_) {}
+    spawnPokeParticles(targetChip, emoji);
+    showPokeBubble(targetChip, senderName, targetName, text, emoji);
+  }
+
+  function sendLocalPoke(phraseIdx) {
+    if (!game || !activePokeState) return;
+    const phrase = POKE_PHRASES[phraseIdx];
+    if (!phrase) return;
+
+    const now = Date.now();
+    const waitMs = POKE_COOLDOWN_MS - (now - lastLocalPokeAt);
+    if (waitMs > 0) {
+      showToast(`Wait ${Math.ceil(waitMs / 1000)}s before poking again!`);
+      return;
+    }
+    lastLocalPokeAt = now;
+
+    const { fromIndex, toIndex } = activePokeState;
+    closePokePopover();
+    triggerPokeEffect(fromIndex, toIndex, phrase.text, phrase.emoji);
+
+    if (game.mode === "online") {
+      const payload = {
+        type: "POKE",
+        fromIndex,
+        toIndex,
+        text: phrase.text,
+        emoji: phrase.emoji,
+      };
+      if (online.isHost) broadcastToGuests(payload);
+      else online.sendToHost?.(payload);
+    }
+  }
+
+  function scheduleHumanIdlePoke() {
+    clearTimeout(botIdlePokeTimer);
+    if (!game || game.mode !== "bot" || game.phase !== "WAIT_ROLL" || animLock || !isMyLocalTurn()) return;
+    const humanColor = currentTurnColor();
+    const botColors = game.activeColors.filter((c) => game.playersMeta[c]?.isBot);
+    if (botColors.length === 0) return;
+
+    botIdlePokeTimer = setTimeout(() => {
+      if (!game || game.mode !== "bot" || game.phase !== "WAIT_ROLL" || animLock || !isMyLocalTurn()) return;
+      if (currentTurnColor() !== humanColor) return;
+      if (Date.now() - lastBotPokeAt < 4500) return;
+      lastBotPokeAt = Date.now();
+      const senderColor = botColors[Math.floor(Math.random() * botColors.length)];
+      const pool = [POKE_PHRASES[0], POKE_PHRASES[1], POKE_PHRASES[2]];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      triggerPokeEffect(
+        game.activeColors.indexOf(senderColor),
+        game.activeColors.indexOf(humanColor),
+        pick.text,
+        pick.emoji
+      );
+    }, 8500);
+  }
+
+  function scheduleBotSpecificPoke(botColor, targetColor, pool, delayMs) {
+    if (!game || game.mode !== "bot") return;
+    if (Date.now() - lastBotPokeAt < 4500) return;
+    const fromIdx = game.activeColors.indexOf(botColor);
+    const toIdx = game.activeColors.indexOf(targetColor);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    lastBotPokeAt = Date.now();
+    clearTimeout(botEventPokeTimer);
+    botEventPokeTimer = setTimeout(() => {
+      if (!game || game.phase === "GAME_OVER") return;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      triggerPokeEffect(fromIdx, toIdx, pick.text, pick.emoji);
+    }, delayMs || 280);
+  }
+
+  function scheduleBotReactionPoke(targetColor, pool, delayMs) {
+    if (!game || game.mode !== "bot") return;
+    const botColors = game.activeColors.filter((c) => game.playersMeta[c]?.isBot);
+    if (botColors.length === 0) return;
+    const senderColor = botColors[Math.floor(Math.random() * botColors.length)];
+    scheduleBotSpecificPoke(senderColor, targetColor, pool, delayMs);
+  }
+
+  // ---------------------------------------------------------------------------
   // Victory Modal
   // ---------------------------------------------------------------------------
   function showVictoryModal() {
+    clearTimeout(botIdlePokeTimer);
+    closePokePopover();
     el.victoryRankings.innerHTML = "";
     const medals = ["🥇", "🥈", "🥉", "4️⃣"];
     game.rankings.forEach((color, idx) => {
@@ -1310,6 +1658,19 @@
           if (guest) {
             hostProcessAction(guest.color, msg.action, msg.payload || {});
           }
+        } else if (msg.type === "POKE" && game) {
+          const guest = online.guestConns.find((g) => g.conn === conn);
+          if (!guest) return;
+          const fromIdx = game.activeColors.indexOf(guest.color);
+          const toIdx = Number(msg.toIndex);
+          if (fromIdx < 0 || !Number.isInteger(toIdx) || toIdx < 0 || toIdx >= game.activeColors.length || toIdx === fromIdx) return;
+          const safeText = String(msg.text || "").slice(0, 40);
+          const safeEmoji = String(msg.emoji || "💬").slice(0, 8);
+          const relayMsg = { type: "POKE", fromIndex: fromIdx, toIndex: toIdx, text: safeText, emoji: safeEmoji };
+          for (const other of online.guestConns) {
+            if (other.conn !== conn && other.conn.open) other.conn.send(relayMsg);
+          }
+          triggerPokeEffect(fromIdx, toIdx, safeText, safeEmoji);
         }
       });
 
@@ -1388,6 +1749,13 @@
           startMatch(msg.config);
         } else if (msg.type === "EXEC_ACTION") {
           executeAction(msg.actorColor, msg.action, msg.payload || {});
+        } else if (msg.type === "POKE" && game) {
+          const fromIdx = Number(msg.fromIndex);
+          const toIdx = Number(msg.toIndex);
+          if (!Number.isInteger(fromIdx) || !Number.isInteger(toIdx) || fromIdx === toIdx) return;
+          const safeText = String(msg.text || "").slice(0, 40);
+          const safeEmoji = String(msg.emoji || "💬").slice(0, 8);
+          triggerPokeEffect(fromIdx, toIdx, safeText, safeEmoji);
         }
       });
 
@@ -1617,15 +1985,22 @@
     syncAudioButtons();
   });
   el.btnRules.addEventListener("click", () => {
+    clearTimeout(botIdlePokeTimer);
+    closePokePopover();
     el.modalRules.classList.remove("hidden");
     if (game) renderControls();
   });
   el.btnCloseRules.addEventListener("click", () => {
     el.modalRules.classList.add("hidden");
-    if (game) renderControls();
+    if (game) {
+      renderControls();
+      scheduleHumanIdlePoke();
+    }
   });
   el.btnHome.addEventListener("click", () => {
     clearTimers();
+    closePokePopover();
+    hidePokeBubble();
     destroyPeer();
     animLock = false;
     isDiceRolling = false;
@@ -1634,6 +2009,45 @@
     el.modePill.textContent = "ROYAL ARCADE";
     el.modalVictory.classList.add("hidden");
     showScreen("lobby");
+  });
+
+  // Poke Popover & HUD Chip Delegation
+  el.playersHud.addEventListener("click", (e) => {
+    const chip = e.target.closest(".hud-chip.pokeable");
+    if (!chip || !game) return;
+    e.stopPropagation();
+    openPokePopover(chip, chip.dataset.color);
+  });
+
+  el.playersHud.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const chip = e.target.closest(".hud-chip.pokeable");
+    if (!chip || !game) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openPokePopover(chip, chip.dataset.color);
+  });
+
+  el.pokePhrasesGrid?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".poke-phrase-btn");
+    if (!btn) return;
+    e.stopPropagation();
+    sendLocalPoke(Number(btn.dataset.phraseIdx));
+  });
+
+  el.pokePopoverClose?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closePokePopover();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!el.pokePopover || el.pokePopover.classList.contains("hidden")) return;
+    if (el.pokePopover.contains(e.target) || e.target.closest(".hud-chip.pokeable")) return;
+    closePokePopover();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePokePopover();
   });
 
   el.btnChallengeLobby.addEventListener("click", () => shareChallengeLink(""));
@@ -1682,6 +2096,7 @@
   // Init Board & Check Telegram Deep Link (?startapp=ROOMCODE)
   // ---------------------------------------------------------------------------
   buildBoardDom();
+  buildPokePopover();
   renderDiceFace(null);
 
   const urlParams = new URLSearchParams(window.location.search);
