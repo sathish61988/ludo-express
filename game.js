@@ -2111,12 +2111,43 @@
   el.btnMoreGamesLobby.addEventListener("click", () => openTelegramLink(ARCADE_URL));
   el.btnMoreGamesGame.addEventListener("click", () => openTelegramLink(ARCADE_URL));
 
+  let transitionAdBusy = false;
+  function showLevelTransitionAd(onComplete) {
+    if (transitionAdBusy) return;
+    transitionAdBusy = true;
+    matchTimerRunning = false;
+
+    let finished = false;
+    let fallbackTimer = null;
+    const finishOnce = () => {
+      if (finished) return;
+      finished = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      transitionAdBusy = false;
+      onComplete();
+    };
+
+    fallbackTimer = setTimeout(finishOnce, 5000);
+    if (typeof window.show_12401858 === "function") {
+      try {
+        Promise.resolve(window.show_12401858())
+          .then(finishOnce)
+          .catch(finishOnce);
+        return;
+      } catch (_) {
+        finishOnce();
+        return;
+      }
+    }
+    finishOnce();
+  }
+
   el.btnPlayAgain.addEventListener("click", () => {
     if (game?.mode === "online") {
-      if (online.isHost) startOnlineMatchAsHost();
+      if (online.isHost) showLevelTransitionAd(() => startOnlineMatchAsHost());
       else showToast("Waiting for host to restart...");
     } else if (lastMatchConfig) {
-      startMatch(lastMatchConfig);
+      showLevelTransitionAd(() => startMatch(lastMatchConfig));
     }
   });
 
