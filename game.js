@@ -616,6 +616,7 @@
   let matchTimerInterval = null;
   let matchElapsedSec = 0;
   let matchTimerRunning = false;
+  let isGamePaused = false;
   const TIER_STORAGE_KEY = "ludoExpress_championshipTier_v1";
   let championshipTier = 1;
   try {
@@ -644,7 +645,7 @@
     matchElapsedSec = 0;
     matchTimerRunning = true;
     matchTimerInterval = setInterval(() => {
-      if (!matchTimerRunning || !game || game.phase === "GAME_OVER") return;
+      if (!matchTimerRunning || isGamePaused || !game || game.phase === "GAME_OVER") return;
       if (el.screenGame.classList.contains("hidden")) return;
       if (!el.modalVictory.classList.contains("hidden")) return;
       if (el.modalRules && !el.modalRules.classList.contains("hidden")) return;
@@ -708,7 +709,7 @@
   }
 
   function canLocalPlayerRollDice() {
-    if (!game || game.phase !== "WAIT_ROLL" || animLock || isDiceRolling || rollRequestPending) return false;
+    if (!game || isGamePaused || game.phase !== "WAIT_ROLL" || animLock || isDiceRolling || rollRequestPending) return false;
     if (!el.modalVictory.classList.contains("hidden") || !el.modalRules.classList.contains("hidden")) return false;
     return isMyLocalTurn();
   }
@@ -734,6 +735,7 @@
     el.screenWaiting.classList.toggle("hidden", name !== "waiting");
     el.screenGame.classList.toggle("hidden", name !== "game");
     el.btnHome.classList.toggle("hidden", name === "lobby");
+    document.getElementById("btnPauseGame")?.classList.toggle("hidden", name !== "game");
     document.body.classList.toggle("in-game", name === "game");
   }
 
@@ -755,6 +757,8 @@
     else if (config.mode === "bot") el.modePill.textContent = `VS SMART BOT (${config.activeColors.length}P)`;
     else el.modePill.textContent = `ONLINE ROOM: ${online.roomCode}`;
 
+    isGamePaused = false;
+    document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     showScreen("game");
     startMatchClock();
@@ -1860,7 +1864,7 @@
   // Event Listeners
   // ---------------------------------------------------------------------------
   function onPawnClick(color, pawnIdx) {
-    if (!game || game.phase !== "WAIT_MOVE" || animLock) return;
+    if (!game || isGamePaused || game.phase !== "WAIT_MOVE" || animLock) return;
     if (!isMyLocalTurn()) return;
     if (color !== currentTurnColor()) return;
     if (!canPawnMove(color, pawnIdx, game.dice)) return;
@@ -2061,6 +2065,8 @@
     rollRequestPending = false;
     game = null;
     el.modePill.textContent = "ROYAL ARCADE";
+    isGamePaused = false;
+    document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     showScreen("lobby");
   });
@@ -2142,6 +2148,72 @@
     finishOnce();
   }
 
+  function updatePauseSoundLabel() {
+    const btn = document.getElementById("btnPauseSound");
+    if (btn) btn.textContent = !soundEnabled && !musicEnabled ? "🔇 SOUND: OFF" : "🔊 SOUND: ON";
+  }
+
+  function pauseLudoGame() {
+    if (!game || isGamePaused || game.phase === "GAME_OVER" || transitionAdBusy) return;
+    if (el.screenGame.classList.contains("hidden")) return;
+    isGamePaused = true;
+    updatePauseSoundLabel();
+    document.getElementById("pauseModal")?.classList.remove("hidden");
+  }
+
+  function resumeLudoGame() {
+    if (!isGamePaused) return;
+    isGamePaused = false;
+    document.getElementById("pauseModal")?.classList.add("hidden");
+  }
+
+  document.getElementById("btnPauseGame")?.addEventListener("click", () => {
+    playClick();
+    pauseLudoGame();
+  });
+  document.getElementById("btnPauseResume")?.addEventListener("click", () => {
+    playClick();
+    resumeLudoGame();
+  });
+  document.getElementById("btnPauseRestart")?.addEventListener("click", () => {
+    playClick();
+    resumeLudoGame();
+    if (lastMatchConfig && game?.mode !== "online") startMatch(lastMatchConfig);
+  });
+  document.getElementById("btnPauseSound")?.addEventListener("click", () => {
+    const nextEnabled = !soundEnabled && !musicEnabled;
+    soundEnabled = nextEnabled;
+    musicEnabled = nextEnabled;
+    if (musicEnabled) startBgm();
+    else stopBgm();
+    el.btnSound.textContent = soundEnabled ? "🔊" : "🔇";
+    el.btnMusic.textContent = musicEnabled ? "🎵" : "🔕";
+    updatePauseSoundLabel();
+    if (nextEnabled) playClick();
+  });
+  document.getElementById("btnPauseLobby")?.addEventListener("click", () => {
+    playClick();
+    const lobbyUrl = "https://tapzone-arcade-lobby.vercel.app";
+    if (tg && typeof tg.openLink === "function") {
+      try {
+        tg.openLink(lobbyUrl);
+        return;
+      } catch (_) {}
+    }
+    window.location.href = lobbyUrl;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !el.screenGame.classList.contains("hidden")) {
+      if (isGamePaused) resumeLudoGame();
+      else pauseLudoGame();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !el.screenGame.classList.contains("hidden")) {
+      pauseLudoGame();
+    }
+  });
+
   el.btnPlayAgain.addEventListener("click", () => {
     if (game?.mode === "online") {
       if (online.isHost) showLevelTransitionAd(() => startOnlineMatchAsHost());
@@ -2152,6 +2224,8 @@
   });
 
   el.btnVictoryMenu.addEventListener("click", () => {
+    isGamePaused = false;
+    document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     el.btnHome.click();
   });

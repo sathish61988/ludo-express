@@ -38,6 +38,7 @@
         <button id="btn-music" class="jewel-btn jewel-emerald" type="button" aria-label="Toggle music" title="Music">🎵</button>
         <button id="btn-sound" class="jewel-btn jewel-sapphire" type="button" aria-label="Toggle sound effects" title="SFX">🔊</button>
         <button id="btn-rules" class="jewel-btn jewel-ruby" type="button" aria-label="Game rules" title="Rules">?</button>
+        <button id="btnPauseGame" class="jewel-btn jewel-sapphire hidden" type="button" aria-label="Pause Game" title="Pause">⏸</button>
         <button id="btn-home" class="jewel-btn jewel-gold hidden" type="button" aria-label="Back to menu" title="Menu">🏠</button>
       </div>
     </header>
@@ -273,6 +274,20 @@
         <button id="btn-more-games-game" class="arcade-btn btn-purple btn-sm" type="button">🎮 MORE GAMES</button>
       </section>
     </main>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="wood-card modal-card">
+      <div class="victory-crown" aria-hidden="true">⏸️</div>
+      <h2 id="pause-title" class="modal-title">Game Paused</h2>
+      <div class="modal-actions">
+        <button id="btnPauseResume" class="arcade-btn btn-emerald" type="button">▶️ RESUME</button>
+        <button id="btnPauseRestart" class="arcade-btn btn-gold" type="button">🔄 RESTART</button>
+        <button id="btnPauseSound" class="arcade-btn btn-slate" type="button">🔊 SOUND: ON</button>
+        <button id="btnPauseLobby" class="arcade-btn btn-telegram" type="button">🏠 BACK TO LOBBY</button>
+      </div>
+    </div>
   </div>
 
   <!-- VICTORY MODAL -->
