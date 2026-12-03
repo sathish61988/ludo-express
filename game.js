@@ -617,6 +617,7 @@
   let matchElapsedSec = 0;
   let matchTimerRunning = false;
   let isGamePaused = false;
+  let hasMadeFirstMove = false;
   const TIER_STORAGE_KEY = "ludoExpress_championshipTier_v1";
   let championshipTier = 1;
   try {
@@ -645,7 +646,7 @@
     matchElapsedSec = 0;
     matchTimerRunning = true;
     matchTimerInterval = setInterval(() => {
-      if (!matchTimerRunning || isGamePaused || !game || game.phase === "GAME_OVER") return;
+      if (!matchTimerRunning || !hasMadeFirstMove || isGamePaused || !game || game.phase === "GAME_OVER") return;
       if (el.screenGame.classList.contains("hidden")) return;
       if (!el.modalVictory.classList.contains("hidden")) return;
       if (el.modalRules && !el.modalRules.classList.contains("hidden")) return;
@@ -758,6 +759,7 @@
     else el.modePill.textContent = `ONLINE ROOM: ${online.roomCode}`;
 
     isGamePaused = false;
+    hasMadeFirstMove = false;
     document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     showScreen("game");
@@ -1878,6 +1880,7 @@
     if (e && e._ludoDiceHandled) return;
     if (e) e._ludoDiceHandled = true;
     if (!canLocalPlayerRollDice()) return;
+    if (!hasMadeFirstMove) hasMadeFirstMove = true;
     dispatchAction("ROLL");
   }
 
@@ -2066,6 +2069,7 @@
     game = null;
     el.modePill.textContent = "ROYAL ARCADE";
     isGamePaused = false;
+    hasMadeFirstMove = false;
     document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     showScreen("lobby");
@@ -2164,6 +2168,7 @@
   function resumeLudoGame() {
     if (!isGamePaused) return;
     isGamePaused = false;
+    hasMadeFirstMove = false;
     document.getElementById("pauseModal")?.classList.add("hidden");
   }
 
@@ -2225,6 +2230,7 @@
 
   el.btnVictoryMenu.addEventListener("click", () => {
     isGamePaused = false;
+    hasMadeFirstMove = false;
     document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     el.btnHome.click();
