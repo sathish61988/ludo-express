@@ -1574,6 +1574,12 @@
       } catch (_) {}
     }
 
+    const localWon =
+      game.mode === "online"
+        ? winnerColor === online.myColor
+        : Boolean(winnerColor && !game.playersMeta[winnerColor]?.isBot);
+    window.TapZonePrize?.recordMatchEnd({ won: localWon });
+
     el.victoryRankings.innerHTML = "";
     const medals = ["🥇", "🥈", "🥉", "4️⃣"];
     game.rankings.forEach((color, idx) => {
@@ -1970,6 +1976,18 @@
     if (e.key === "Enter") joinOnlineRoom(el.inputRoomCode.value);
   });
 
+  function launchWithPrizeModal(allow1v1, defaultFriendId, startFn) {
+    if (window.TapZonePrize) {
+      window.TapZonePrize.openModeModal({
+        allow1v1: allow1v1,
+        defaultFriendId: defaultFriendId || "",
+        onStart: startFn
+      });
+    } else {
+      startFn("free");
+    }
+  }
+
   document.querySelectorAll("[data-pass]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const count = Number(btn.dataset.pass);
@@ -1978,7 +1996,7 @@
       activeColors.forEach((c) => {
         playersMeta[c] = { name: COLOR_NAMES[c], isBot: false };
       });
-      startMatch({ mode: "pass", activeColors, playersMeta });
+      launchWithPrizeModal(count === 2, "", () => startMatch({ mode: "pass", activeColors, playersMeta }));
     });
   });
 
@@ -1992,7 +2010,7 @@
           ? { name: getLocalPlayerName(), isBot: false }
           : { name: `Bot ${COLOR_NAMES[c]}`, isBot: true };
       });
-      startMatch({ mode: "bot", activeColors, playersMeta });
+      launchWithPrizeModal(true, "", () => startMatch({ mode: "bot", activeColors, playersMeta }));
     });
   });
 
@@ -2006,7 +2024,9 @@
     }
   });
   el.btnShareRoom.addEventListener("click", () => shareChallengeLink(online.roomCode));
-  el.btnStartOnline.addEventListener("click", startOnlineMatchAsHost);
+  el.btnStartOnline.addEventListener("click", () => {
+    launchWithPrizeModal(true, online.roomCode || "", startOnlineMatchAsHost);
+  });
   el.btnLeaveRoom.addEventListener("click", () => {
     destroyPeer();
     showScreen("lobby");
