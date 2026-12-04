@@ -618,6 +618,24 @@
   let matchTimerRunning = false;
   let isGamePaused = false;
   let hasMadeFirstMove = false;
+  let turnShotClockSec = 15;
+  const tourneyState = {
+    active: false,
+    round: 1, // 1 = Semifinal, 2 = Final
+    sf2Winner: "🤖 Bot Sapphire",
+  };
+
+  function updateShotClockUi() {
+    const pill = document.getElementById("turn-shot-clock");
+    if (!pill) return;
+    if (!game || !game.quickLudo || game.phase === "GAME_OVER") {
+      pill.classList.add("hidden");
+      return;
+    }
+    pill.classList.remove("hidden");
+    pill.textContent = hasMadeFirstMove ? `⏱ ${turnShotClockSec}s` : "⏱ READY";
+    pill.classList.toggle("urgent", hasMadeFirstMove && turnShotClockSec <= 5);
+  }
   const TIER_STORAGE_KEY = "ludoExpress_championshipTier_v1";
   let championshipTier = 1;
   try {
@@ -652,6 +670,25 @@
       if (el.modalRules && !el.modalRules.classList.contains("hidden")) return;
       matchElapsedSec += 1;
       updateModePillDisplay();
+      if (game.quickLudo) {
+        turnShotClockSec = Math.max(0, turnShotClockSec - 1);
+        updateShotClockUi();
+        if (turnShotClockSec <= 0 && !animLock && !isDiceRolling) {
+          if (isMyLocalTurn()) {
+            if (game.phase === "WAIT_ROLL") {
+              dispatchAction("ROLL_DICE");
+            } else if (game.phase === "WAIT_MOVE") {
+              const cur = currentTurnColor();
+              const movable = getMovablePawns(cur, game.dice);
+              if (movable.length > 0) dispatchAction("MOVE_PAWN", { pawnIndex: movable[0] });
+            } else if (game.phase === "NO_MOVES_DECIDE") {
+              dispatchAction("PASS_TURN");
+            }
+          }
+          turnShotClockSec = 15;
+          updateShotClockUi();
+        }
+      }
     }, 1000);
   }
   let animLock = false;
@@ -675,13 +712,14 @@
     { text: "Nice move!", emoji: "👏" },
   ];
 
-  function createInitialGameState({ mode, activeColors, playersMeta }) {
+  function createInitialGameState({ mode, activeColors, playersMeta, quickLudo = false }) {
     const pawns = {};
     for (const c of ALL_COLORS) {
-      pawns[c] = [-1, -1, -1, -1];
+      pawns[c] = quickLudo ? [0, 0, 56, 56] : [-1, -1, -1, -1];
     }
     return {
       mode, // "pass" | "bot" | "online"
+      quickLudo,
       activeColors,
       playersMeta, // { [color]: { name, isBot } }
       pawns,
@@ -754,12 +792,16 @@
     lastMatchConfig = config;
     game = createInitialGameState(config);
 
-    if (config.mode === "pass") el.modePill.textContent = `PASS & PLAY (${config.activeColors.length}P)`;
+    if (config.quickLudo) {
+      el.modePill.textContent = tourneyState.round === 1 ? "TOURNEY SF (2-PAWN)" : "TOURNEY FINAL (2-PAWN)";
+    } else if (config.mode === "pass") el.modePill.textContent = `PASS & PLAY (${config.activeColors.length}P)`;
     else if (config.mode === "bot") el.modePill.textContent = `VS SMART BOT (${config.activeColors.length}P)`;
     else el.modePill.textContent = `ONLINE ROOM: ${online.roomCode}`;
 
     isGamePaused = false;
     hasMadeFirstMove = false;
+    turnShotClockSec = 15;
+    updateShotClockUi();
     document.getElementById("pauseModal")?.classList.add("hidden");
     el.modalVictory.classList.add("hidden");
     showScreen("game");
@@ -810,7 +852,11 @@
       const meta = game.playersMeta[color];
       const homeCount = game.pawns[color].filter((p) => p === 56).length;
       const rankIdx = game.rankings.indexOf(color);
-      const badge = rankIdx >= 0 ? `#${rankIdx + 1} 🏆` : `${homeCount}/4 🏠`;
+      const badge = rankIdx >= 0
+        ? `#${rankIdx + 1} 🏆`
+        : game.quickLudo
+        ? `${Math.max(0, homeCount - 2)}/2 🏠`
+        : `${homeCount}/4 🏠`;
 
       const pokeable = active && isColorPokeable(color);
       if (active) {
@@ -1222,6 +1268,8 @@
     game.dice = null;
     game.consecutiveSixes = 0;
     game.rerollUsedThisTurn = false;
+    turnShotClockSec = 15;
+    updateShotClockUi();
     renderAll();
     scheduleBotIfNeeded();
     scheduleHumanIdlePoke();
@@ -1578,7 +1626,26 @@
       game.mode === "online"
         ? winnerColor === online.myColor
         : Boolean(winnerColor && !game.playersMeta[winnerColor]?.isBot);
-    window.TapZonePrize?.recordMatchEnd({ won: localWon });
+
+    if (tourneyState.active) {
+      if (tourneyState.round === 1 && localWon) {
+        // Won Semifinal -> Interstitial Ad -> Bracket Round 2 (Final)
+        showInterstitialTransition(() => {
+          openTourneyBracket(2);
+        });
+        return;
+      }
+      if (tourneyState.round === 2 && localWon) {
+        tourneyState.active = false;
+        window.TapZonePrize?.settleTournamentWin?.();
+        spawnLudoConfetti();
+      } else {
+        tourneyState.active = false;
+        window.TapZonePrize?.recordMatchEnd({ won: false });
+      }
+    } else {
+      window.TapZonePrize?.recordMatchEnd({ won: localWon });
+    }
 
     el.victoryRankings.innerHTML = "";
     const medals = ["🥇", "🥈", "🥉", "4️⃣"];
@@ -2002,6 +2069,7 @@
 
   document.querySelectorAll("[data-bot]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      tourneyState.active = false;
       const count = Number(btn.dataset.bot);
       const activeColors = seatColorsForCount(count);
       const playersMeta = {};
@@ -2012,6 +2080,86 @@
       });
       launchWithPrizeModal(true, "", () => startMatch({ mode: "bot", activeColors, playersMeta }));
     });
+  });
+
+  // 4-Player Ludo Tournament Bracket & Confetti
+  function spawnLudoConfetti() {
+    const colors = ["#fcd34d", "#f59e0b", "#00f0ff", "#34d399", "#f8fafc"];
+    for (let i = 0; i < 30; i++) {
+      const c = document.createElement("span");
+      c.className = "ludo-confetti";
+      c.style.left = `${Math.random() * 100}vw`;
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = `${Math.random() * 0.45}s`;
+      c.style.animationDuration = `${1.6 + Math.random() * 1.1}s`;
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 2900);
+    }
+  }
+
+  function openTourneyBracket(round) {
+    tourneyState.active = true;
+    tourneyState.round = round;
+    const modal = document.getElementById("modal-tourney-bracket");
+    const sf1P1 = document.getElementById("tb-sf1-p1");
+    const sf1P2 = document.getElementById("tb-sf1-p2");
+    const sf2P1 = document.getElementById("tb-sf2-p1");
+    const sf2P2 = document.getElementById("tb-sf2-p2");
+    const finP1 = document.getElementById("tb-final-p1");
+    const finP2 = document.getElementById("tb-final-p2");
+    const goBtn = document.getElementById("btn-tourney-go");
+    const playerLabel = `👑 ${getLocalPlayerName()}`;
+
+    if (sf1P1) sf1P1.textContent = playerLabel;
+    if (sf1P2) sf1P2.textContent = "🤖 Bot Emerald";
+    if (sf2P1) sf2P1.textContent = "🤖 Bot Sapphire";
+    if (sf2P2) sf2P2.textContent = "🤖 Bot Amber";
+
+    if (round === 1) {
+      tourneyState.sf2Winner = Math.random() < 0.5 ? "🤖 Bot Sapphire" : "🤖 Bot Amber";
+      sf1P1?.classList.remove("winner");
+      if (finP1) finP1.textContent = "TBD";
+      if (finP2) finP2.textContent = "TBD";
+      if (goBtn) goBtn.textContent = "▶ Start Semifinal";
+    } else {
+      sf1P1?.classList.add("winner");
+      if (finP1) finP1.textContent = playerLabel;
+      if (finP2) finP2.textContent = tourneyState.sf2Winner;
+      if (goBtn) goBtn.textContent = "🏆 Play Final";
+    }
+    modal?.classList.remove("hidden");
+  }
+
+  document.getElementById("btn-ludo-tournament")?.addEventListener("click", async () => {
+    if (!window.TapZonePrize || typeof window.TapZonePrize.enterTournament !== "function") {
+      openTourneyBracket(1);
+      return;
+    }
+    const ok = await window.TapZonePrize.enterTournament();
+    if (ok) openTourneyBracket(1);
+  });
+
+  document.getElementById("btn-tourney-go")?.addEventListener("click", () => {
+    document.getElementById("modal-tourney-bracket")?.classList.add("hidden");
+    const activeColors = seatColorsForCount(2);
+    const opponentName = tourneyState.round === 1 ? "Bot Emerald" : tourneyState.sf2Winner.replace("🤖 ", "");
+    const playersMeta = {
+      [activeColors[0]]: { name: getLocalPlayerName(), isBot: false },
+      [activeColors[1]]: { name: opponentName, isBot: true },
+    };
+    startMatch({ mode: "bot", activeColors, playersMeta, quickLudo: true });
+  });
+
+  document.getElementById("btn-tourney-close")?.addEventListener("click", () => {
+    document.getElementById("modal-tourney-bracket")?.classList.add("hidden");
+    tourneyState.active = false;
+  });
+
+  window.TapZonePrize?.subscribeTourneyStats?.(({ winsToday, maxWins }) => {
+    const sub = document.getElementById("lbl-ludo-tourney-sub");
+    if (sub) {
+      sub.textContent = `2-Pawn Quick Ludo • Win +₹0.75 Wallet • Today: ${winsToday}/${maxWins}`;
+    }
   });
 
   // Waiting Room Controls

@@ -7,6 +7,7 @@
   const APP_NAME = "tapzone-prize";
   const MAX_SOLO_WINS_PER_DAY = 5;
   const MAX_FRIEND_MATCHES_PER_DAY = 2;
+  const MAX_TOURNEY_WINS_PER_DAY = 2;
 
   const tg = global.Telegram && global.Telegram.WebApp;
 
@@ -34,8 +35,19 @@
     referralRewarded: false,
     soloPrizeDate: "",
     soloPrizeWins: 0,
-    friendPrizeLog: {}
+    friendPrizeLog: {},
+    ludoTourneyDate: "",
+    ludoTourneyWins: 0
   };
+  const tourneyListeners = new Set();
+
+  function notifyTourneyListeners() {
+    const today = getTodayStr();
+    const winsToday = currentUserData.ludoTourneyDate === today ? currentUserData.ludoTourneyWins : 0;
+    tourneyListeners.forEach((fn) => {
+      try { fn({ winsToday, maxWins: MAX_TOURNEY_WINS_PER_DAY, coins: currentUserData.coins }); } catch (_) {}
+    });
+  }
 
   let activeMatch = {
     mode: "free", // "free" | "solo" | "1v1"
@@ -322,8 +334,11 @@
           currentUserData.soloPrizeDate = val.soloPrizeDate || "";
           currentUserData.soloPrizeWins = typeof val.soloPrizeWins === "number" ? val.soloPrizeWins : 0;
           currentUserData.friendPrizeLog = val.friendPrizeLog || {};
+          currentUserData.ludoTourneyDate = val.ludoTourneyDate || "";
+          currentUserData.ludoTourneyWins = typeof val.ludoTourneyWins === "number" ? val.ludoTourneyWins : 0;
         }
         renderHud();
+        notifyTourneyListeners();
       });
     } catch (_) {}
   }
@@ -491,11 +506,75 @@
     } catch (_) {}
   }
 
+  async function enterTournament() {
+    const today = getTodayStr();
+    const winsToday = currentUserData.ludoTourneyDate === today ? currentUserData.ludoTourneyWins : 0;
+    if (winsToday >= MAX_TOURNEY_WINS_PER_DAY) {
+      showToast("⏳ Daily Tournament limit (2/2 wins) reached!");
+      return false;
+    }
+    if (currentUserData.coins < 250) {
+      showToast("⚠️ Need 250 Coins for 4-Player Tournament!");
+      return false;
+    }
+    try {
+      const ok = await deductCoinsTx(250);
+      if (!ok) {
+        showToast("⚠️ Insufficient Coins (need 250)!");
+        return false;
+      }
+      activeMatch = { mode: "tournament", friendId: "", settled: false };
+      showToast("🏆 -250 Coins • 4-Player Ludo Tournament!");
+      return true;
+    } catch (_) {
+      showToast("⚠️ Network error. Try again.");
+      return false;
+    }
+  }
+
+  async function settleTournamentWin() {
+    if (activeMatch.settled) return 0;
+    activeMatch.settled = true;
+    const today = getTodayStr();
+    let awarded = 0;
+    try {
+      const db = await getDb();
+      const winsToday = currentUserData.ludoTourneyDate === today ? currentUserData.ludoTourneyWins : 0;
+      if (winsToday < MAX_TOURNEY_WINS_PER_DAY) {
+        await db.ref("users/" + uid).update({
+          ludoTourneyDate: today,
+          ludoTourneyWins: winsToday + 1
+        });
+        await db.ref("users/" + uid + "/wallet").transaction((w) => {
+          const curr = typeof w === "number" ? w : 0;
+          return Math.round((curr + 0.75) * 100) / 100;
+        });
+        awarded = 0.75;
+        showToast("🏆 Champion! +₹0.75 Wallet credited!");
+      }
+      // Also trigger matchesPlayed + referral check
+      activeMatch.settled = false;
+      activeMatch.mode = "free";
+      await recordMatchEnd({ won: true });
+    } catch (_) {}
+    return awarded;
+  }
+
+  function subscribeTourneyStats(fn) {
+    if (typeof fn !== "function") return () => {};
+    tourneyListeners.add(fn);
+    notifyTourneyListeners();
+    return () => tourneyListeners.delete(fn);
+  }
+
   initFirebase();
 
   global.TapZonePrize = {
     uid: uid,
     openModeModal: openModeModal,
-    recordMatchEnd: recordMatchEnd
+    recordMatchEnd: recordMatchEnd,
+    enterTournament: enterTournament,
+    settleTournamentWin: settleTournamentWin,
+    subscribeTourneyStats: subscribeTourneyStats
   };
 })(window);

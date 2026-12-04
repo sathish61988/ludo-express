@@ -38,6 +38,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <span id="turn-shot-clock" class="shot-clock-pill hidden" title="15s Turn Clock">⏱ 15s</span>
         <button id="btn-music" class="jewel-btn jewel-emerald" type="button" aria-label="Toggle music" title="Music">🎵</button>
         <button id="btn-sound" class="jewel-btn jewel-sapphire" type="button" aria-label="Toggle sound effects" title="SFX">🔊</button>
         <button id="btn-rules" class="jewel-btn jewel-ruby" type="button" aria-label="Game rules" title="Rules">?</button>
@@ -159,6 +160,18 @@
             </div>
           </div>
         </div>
+
+        <!-- 3. Frosted-Glass Obsidian & Gold 4-Player Ludo Tournament Card -->
+        <button id="btn-ludo-tournament" class="tz-tourney-card" type="button">
+          <div class="tz-tourney-left">
+            <span class="tz-tourney-ico" aria-hidden="true">🏆</span>
+            <div class="tz-tourney-info">
+              <span class="tz-tourney-title">4-Player Ludo Tournament</span>
+              <span id="lbl-ludo-tourney-sub" class="tz-tourney-sub">2-Pawn Quick Ludo • Win +₹0.75 Wallet • Today: 0/2</span>
+            </div>
+          </div>
+          <span class="tz-tourney-pill">-250 🪙</span>
+        </button>
       </section>
 
       <!-- Chunky 3D Bottom Action Dock -->
@@ -340,6 +353,48 @@
 
   <!-- FLYING EMOJI PARTICLES LAYER -->
   <div id="poke-fx-layer" class="poke-fx-layer" aria-hidden="true"></div>
+
+  <!-- 4-Player Knockout Tournament Bracket Modal -->
+  <div id="modal-tourney-bracket" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tourney-bracket-title">
+    <div class="modal-card tz-bracket-card">
+      <div class="tz-bracket-badge">🏆 4-PLAYER KNOCKOUT</div>
+      <h2 id="tourney-bracket-title" class="modal-title">Ludo Tournament</h2>
+      <p id="tourney-bracket-sub" class="modal-sub">2-Pawn Quick Ludo · 15s Shot Clock · Prize: ₹0.75</p>
+
+      <div class="tz-bracket-grid">
+        <div class="tz-bracket-col">
+          <div class="tz-bracket-lbl">SEMIFINALS</div>
+          <div class="tz-match-box" id="tb-sf1">
+            <div class="tz-slot" id="tb-sf1-p1">👑 You</div>
+            <div class="tz-vs">vs</div>
+            <div class="tz-slot" id="tb-sf1-p2">🤖 Bot Emerald</div>
+          </div>
+          <div class="tz-match-box" id="tb-sf2">
+            <div class="tz-slot" id="tb-sf2-p1">🤖 Bot Sapphire</div>
+            <div class="tz-vs">vs</div>
+            <div class="tz-slot" id="tb-sf2-p2">🤖 Bot Amber</div>
+          </div>
+        </div>
+
+        <div class="tz-bracket-arrow" aria-hidden="true">→</div>
+
+        <div class="tz-bracket-col">
+          <div class="tz-bracket-lbl">FINAL</div>
+          <div class="tz-match-box tz-match-box--final" id="tb-final">
+            <div class="tz-slot" id="tb-final-p1">TBD</div>
+            <div class="tz-vs">vs</div>
+            <div class="tz-slot" id="tb-final-p2">TBD</div>
+          </div>
+          <div class="tz-champ-pill" id="tb-champ-pill">🏆 +₹0.75 Wallet</div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-tourney-go" class="arcade-btn btn-gold" type="button">▶ Start Semifinal</button>
+        <button id="btn-tourney-close" class="arcade-btn btn-ghost" type="button">Back</button>
+      </div>
+    </div>
+  </div>
 
   <!-- TOAST -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
