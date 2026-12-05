@@ -1258,6 +1258,9 @@
     game.dice = null;
     game.consecutiveSixes = 0;
     game.rerollUsedThisTurn = false;
+    animLock = false;
+    isDiceRolling = false;
+    rollRequestPending = false;
     turnShotClockSec = 15;
     updateShotClockUi();
     renderAll();
@@ -1312,7 +1315,7 @@
       executeBotStep(color);
     }, delay);
 
-    // 3-second watchdog timer: auto-recovers if any animation/roll lock ever stalls
+    // 2.5-second watchdog failsafe: auto-recovers if any animation/roll lock ever stalls
     botWatchdogTimer = setTimeout(() => {
       if (!game || game.phase === "GAME_OVER" || isGamePaused) return;
       if (currentTurnColor() !== color || !game.playersMeta[color]?.isBot) return;
@@ -1320,7 +1323,7 @@
       isDiceRolling = false;
       rollRequestPending = false;
       executeBotStep(color);
-    }, 3000);
+    }, 2500);
   }
 
   function isDangerTile(myColor, globalIdx) {
@@ -2357,9 +2360,37 @@
   function resumeLudoGame() {
     if (!isGamePaused) return;
     isGamePaused = false;
-    hasMadeFirstMove = false;
+    animLock = false;
+    isDiceRolling = false;
+    rollRequestPending = false;
     document.getElementById("pauseModal")?.classList.add("hidden");
+    scheduleBotIfNeeded(300);
   }
+
+  window.TapZonePauseHooks = {
+    isActive() {
+      return Boolean(game && game.phase !== "GAME_OVER" && !el.screenGame.classList.contains("hidden"));
+    },
+    onPause() {
+      pauseLudoGame();
+    },
+    onResume() {
+      resumeLudoGame();
+    },
+    onRestart() {
+      isGamePaused = false;
+      animLock = false;
+      isDiceRolling = false;
+      rollRequestPending = false;
+      if (lastMatchConfig) startMatch(lastMatchConfig);
+    },
+    onUnlock() {
+      animLock = false;
+      isDiceRolling = false;
+      rollRequestPending = false;
+      scheduleBotIfNeeded(300);
+    },
+  };
 
   document.getElementById("btnPauseGame")?.addEventListener("click", () => {
     playClick();
