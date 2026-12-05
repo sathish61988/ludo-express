@@ -15,20 +15,7 @@
     tg?.setBackgroundColor?.("#2c1408");
   } catch (_) {}
 
-  try {
-    if (typeof window.show_12401858 === "function") {
-      window.show_12401858({
-        type: "inApp",
-        inAppSettings: {
-          frequency: 2,
-          capping: 0.1,
-          interval: 30,
-          timeout: 5,
-          everyPage: false,
-        },
-      });
-    }
-  } catch (_) {}
+  // Disabled mid-gameplay inApp interval ads; Monetag Zone 12401858 runs only on transitions & rewarded rerolls.
 
   async function triggerRewardedAd() {
     if (typeof window.show_12401858 !== "function") {
@@ -619,6 +606,7 @@
   let isGamePaused = false;
   let hasMadeFirstMove = false;
   let turnShotClockSec = 15;
+  let botWatchdogTimer = null;
   const tourneyState = {
     active: false,
     round: 1, // 1 = Semifinal, 2 = Final
@@ -676,13 +664,13 @@
         if (turnShotClockSec <= 0 && !animLock && !isDiceRolling) {
           if (isMyLocalTurn()) {
             if (game.phase === "WAIT_ROLL") {
-              dispatchAction("ROLL_DICE");
+              dispatchAction("ROLL");
             } else if (game.phase === "WAIT_MOVE") {
               const cur = currentTurnColor();
               const movable = getMovablePawns(cur, game.dice);
-              if (movable.length > 0) dispatchAction("MOVE_PAWN", { pawnIndex: movable[0] });
+              if (movable.length > 0) dispatchAction("MOVE", { pawnIdx: movable[0] });
             } else if (game.phase === "NO_MOVES_DECIDE") {
-              dispatchAction("PASS_TURN");
+              dispatchAction("PASS");
             }
           }
           turnShotClockSec = 15;
@@ -815,6 +803,7 @@
   function clearTimers() {
     clearTimeout(noMoveTimer);
     clearTimeout(botTimer);
+    clearTimeout(botWatchdogTimer);
     clearTimeout(rollPendingTimer);
     clearTimeout(botIdlePokeTimer);
     clearTimeout(botEventPokeTimer);
@@ -822,6 +811,7 @@
     matchTimerRunning = false;
     noMoveTimer = null;
     botTimer = null;
+    botWatchdogTimer = null;
     rollPendingTimer = null;
     botIdlePokeTimer = null;
     botEventPokeTimer = null;
@@ -1282,24 +1272,55 @@
   // ---------------------------------------------------------------------------
   // Smart Bot AI
   // ---------------------------------------------------------------------------
-  function scheduleBotIfNeeded() {
+  function executeBotStep(color) {
+    if (!game || game.phase === "GAME_OVER" || isGamePaused) return;
+    if (currentTurnColor() !== color || !game.playersMeta[color]?.isBot) return;
+    if (animLock || isDiceRolling || rollRequestPending) {
+      scheduleBotIfNeeded(250);
+      return;
+    }
+    if (game.phase === "WAIT_ROLL") {
+      dispatchAction("ROLL");
+    } else if (game.phase === "WAIT_MOVE") {
+      const bestIdx = chooseBestBotPawn(color, game.dice);
+      if (bestIdx !== null) {
+        dispatchAction("MOVE", { pawnIdx: bestIdx });
+      } else {
+        dispatchAction("PASS");
+      }
+    } else if (game.phase === "NO_MOVES_DECIDE") {
+      dispatchAction("PASS");
+    }
+  }
+
+  function scheduleBotIfNeeded(delayOverride) {
     clearTimeout(botTimer);
-    if (!game || game.phase === "GAME_OVER") return;
+    clearTimeout(botWatchdogTimer);
+    if (!game || game.phase === "GAME_OVER" || isGamePaused) return;
     if (game.mode === "online" && !online.isHost) return;
 
     const color = currentTurnColor();
     if (!game.playersMeta[color]?.isBot) return;
 
-    if (game.phase === "WAIT_ROLL") {
-      botTimer = setTimeout(() => {
-        dispatchAction("ROLL");
-      }, 650);
-    } else if (game.phase === "WAIT_MOVE") {
-      botTimer = setTimeout(() => {
-        const bestIdx = chooseBestBotPawn(color, game.dice);
-        if (bestIdx !== null) dispatchAction("MOVE", { pawnIdx: bestIdx });
-      }, 600);
-    }
+    const delay = typeof delayOverride === "number"
+      ? delayOverride
+      : game.phase === "WAIT_ROLL"
+      ? 650
+      : 550;
+
+    botTimer = setTimeout(() => {
+      executeBotStep(color);
+    }, delay);
+
+    // 3-second watchdog timer: auto-recovers if any animation/roll lock ever stalls
+    botWatchdogTimer = setTimeout(() => {
+      if (!game || game.phase === "GAME_OVER" || isGamePaused) return;
+      if (currentTurnColor() !== color || !game.playersMeta[color]?.isBot) return;
+      animLock = false;
+      isDiceRolling = false;
+      rollRequestPending = false;
+      executeBotStep(color);
+    }, 3000);
   }
 
   function isDangerTile(myColor, globalIdx) {

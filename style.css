@@ -1193,11 +1193,10 @@ body.in-game .jewel-btn {
 }
 
 .board-frame {
-  width: min(100%, 456px, calc(100dvh - 305px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-  width: min(100cqw, 456px, calc(100cqh - 14px));
+  width: min(96vw, 490px, calc(100cqh - 6px));
   max-height: 100%;
   aspect-ratio: 1 / 1;
-  padding: 9px;
+  padding: 7px;
   border-radius: 20px;
   transform: rotateX(12deg);
   transform-style: preserve-3d;
@@ -2156,6 +2155,44 @@ body.in-game .jewel-btn {
 }
 
 /* ==================== 4-Player Ludo Tournament UI ==================== */
+#btn-home {
+  display: none !important;
+}
+
+body.in-game .app-shell {
+  max-width: min(98vw, 520px);
+  padding: 4px 6px 6px;
+  gap: 4px;
+}
+
+body.in-game .top-bar {
+  padding: 3px 8px;
+  min-height: 32px;
+}
+
+body.in-game .avatar-crown-ring {
+  width: 24px;
+  height: 24px;
+}
+
+body.in-game .player-hud-name {
+  font-size: 11px;
+}
+
+body.in-game .players-hud {
+  gap: 5px;
+}
+
+body.in-game .hud-chip {
+  padding: 3px 4px;
+  border-radius: 10px;
+}
+
+body.in-game .control-dock {
+  padding: 6px 8px;
+  gap: 4px;
+}
+
 .tz-tourney-card {
   width: 100%;
   display: flex;
