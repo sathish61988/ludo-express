@@ -323,6 +323,7 @@
 
   // ==================== Procedural Web Audio SFX & BGM ====================
   let audioCtx = null;
+  let bgmMaster = null;
   let bgmMuted = false;
   let sfxMuted = false;
   let paused = false;
@@ -330,14 +331,22 @@
   let bgmStep = 0;
 
   try {
-    bgmMuted = false; // Default BGM ON; auto-starts on first tap
+    if (localStorage.getItem("tz_ludo_bgm_v2") === null) {
+      localStorage.setItem("tz_ludo_bgm_v2", "on");
+    }
+    bgmMuted = localStorage.getItem("tz_ludo_bgm_v2") === "off";
     sfxMuted = localStorage.getItem("ludo_sfx_muted") === "1";
   } catch (_) {}
 
   function ensureAudio() {
     if (!audioCtx) {
       const AC = global.AudioContext || global.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (AC) {
+        audioCtx = new AC();
+        bgmMaster = audioCtx.createGain();
+        bgmMaster.gain.setValueAtTime(0.20, audioCtx.currentTime);
+        bgmMaster.connect(audioCtx.destination);
+      }
     }
     if (audioCtx && !paused && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
@@ -378,31 +387,82 @@
     playTone(540, 0.11, "sine", 0.12, 0.05);
   }
 
+  // Royal Arcade Marimba & Warm Bass procedural loop (C-major -> G-major -> A-minor -> F-major)
+  const BGM_CHORDS = [
+    { bass: 130.81, arp: [523.25, 659.25, 783.99, 659.25] }, // C major (C3 / C5-E5-G5-E5)
+    { bass: 98.00,  arp: [493.88, 587.33, 783.99, 587.33] }, // G major (G2 / B4-D5-G5-D5)
+    { bass: 110.00, arp: [523.25, 659.25, 880.00, 659.25] }, // A minor (A2 / C5-E5-A5-E5)
+    { bass: 87.31,  arp: [440.00, 523.25, 698.46, 523.25] }, // F major (F2 / A4-C5-F5-C5)
+  ];
+
+  function playMarimbaNote(freq, dur, vol) {
+    if (!audioCtx || !bgmMaster) return;
+    const now = audioCtx.currentTime;
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc1.type = "triangle";
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(freq * 2, now);
+    const g2 = audioCtx.createGain();
+    g2.gain.setValueAtTime(0.28, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc1.connect(g);
+    osc2.connect(g2);
+    g2.connect(g);
+    g.connect(bgmMaster);
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + dur + 0.02);
+    osc2.stop(now + dur + 0.02);
+  }
+
+  function playWarmBass(freq, dur, vol) {
+    if (!audioCtx || !bgmMaster) return;
+    const now = audioCtx.currentTime;
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc1.type = "triangle";
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(freq * 0.5, now);
+    const g2 = audioCtx.createGain();
+    g2.gain.setValueAtTime(0.45, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc1.connect(g);
+    osc2.connect(g2);
+    g2.connect(g);
+    g.connect(bgmMaster);
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + dur + 0.02);
+    osc2.stop(now + dur + 0.02);
+  }
+
   function tickBgm() {
     if (bgmTimer) clearTimeout(bgmTimer);
     bgmTimer = setTimeout(() => {
       if (!bgmMuted && !paused && audioCtx && audioCtx.state === "running") {
-        const notes = [261.63, 329.63, 392.0, 440.0];
-        const f = notes[bgmStep % notes.length];
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(f, now);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.02, now + 0.08);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
-        osc.connect(g);
-        g.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.58);
+        const barIdx = Math.floor(bgmStep / 4) % BGM_CHORDS.length;
+        const beatInBar = bgmStep % 4;
+        const chord = BGM_CHORDS[barIdx];
+        playMarimbaNote(chord.arp[beatInBar], 0.24, 0.52);
+        if (beatInBar === 0 || beatInBar === 2) {
+          playWarmBass(chord.bass, 0.38, beatInBar === 0 ? 0.55 : 0.38);
+        }
         bgmStep++;
       }
       tickBgm();
-    }, 640);
+    }, 240);
   }
 
-  ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
+  ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
     global.addEventListener(evt, () => {
       ensureAudio();
       if (!bgmTimer) tickBgm();
@@ -437,8 +497,9 @@
     modalVictory: document.getElementById("modal-victory"),
     modalAd: document.getElementById("modal-ad"),
     modalOnline: document.getElementById("modal-online"),
-    onlineModalTitle: document.getElementById("online-modal-title"),
-    onlineModalSub: document.getElementById("online-modal-sub"),
+    onlineModalBadge: document.getElementById("online-badge"),
+    onlineModalTitle: document.getElementById("online-title"),
+    onlineModalSub: document.getElementById("online-sub"),
     onlineSetupView: document.getElementById("online-setup-view"),
     onlineWaitView: document.getElementById("online-wait-view"),
     inputRoomCode: document.getElementById("input-room-code"),
@@ -1238,14 +1299,21 @@
   function openOnlineModal(kind) {
     leaveOnlineRoom();
     onlineRoom.kind = kind;
-    el.onlineModalTitle.textContent = kind === "tourney" ? "🏆 4P Online Tournament" : "⚔️ Online 1v1 Duel";
-    el.onlineModalSub.textContent = kind === "tourney"
-      ? "-250 Coins Entry • +₹0.75 Wallet Champion Prize"
-      : "Me vs Friend Online • Real-Time Sync";
-    el.onlineSetupView.classList.remove("hidden");
-    el.onlineWaitView.classList.add("hidden");
-    el.inputRoomCode.value = "";
-    el.modalOnline.classList.remove("hidden");
+    if (el.onlineModalBadge) {
+      el.onlineModalBadge.textContent = kind === "tourney" ? "🏆 ONLINE 4P TOURNAMENT" : "⚔️ ONLINE 1V1 DUEL";
+    }
+    if (el.onlineModalTitle) {
+      el.onlineModalTitle.textContent = kind === "tourney" ? "4P Online Tournament" : "Play With Friend";
+    }
+    if (el.onlineModalSub) {
+      el.onlineModalSub.textContent = kind === "tourney"
+        ? "-250 Coins Entry • +₹0.75 Wallet Champion Prize"
+        : "Create a room or enter a 6-char code";
+    }
+    el.onlineSetupView?.classList.remove("hidden");
+    el.onlineWaitView?.classList.add("hidden");
+    if (el.inputRoomCode) el.inputRoomCode.value = "";
+    el.modalOnline?.classList.remove("hidden");
   }
 
   function renderOnlineWaitRoom(room) {
@@ -1391,64 +1459,76 @@
   }
 
   async function createOnlineRoom(kind) {
-    const db = await getDb();
-    if (!db) return showToast("⚠️ Online server unavailable!");
-    if (kind === "tourney") {
-      const today = getTodayStr();
-      const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
-      if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
-      if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
-      const ok = await deductCoinsTx(250);
-      if (!ok) return showToast("⚠️ Insufficient Coins!");
-      showToast("🏆 -250 Coins • Room Created!");
+    const createBtn = document.getElementById("btn-online-create");
+    if (createBtn) createBtn.disabled = true;
+    try {
+      const db = await getDb().catch(() => null);
+      if (!db) return showToast("⚠️ Online server unavailable!");
+      if (kind === "tourney") {
+        const today = getTodayStr();
+        const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
+        if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
+        if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
+        const ok = await deductCoinsTx(250);
+        if (!ok) return showToast("⚠️ Insufficient Coins!");
+        showToast("🏆 -250 Coins • Room Created!");
+      }
+      const code = genRoomCode();
+      const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
+      await db.ref(dbPath).set({
+        kind,
+        code,
+        hostUid: userState.uid,
+        status: "waiting",
+        createdAt: Date.now(),
+        seats: {
+          red: { uid: userState.uid, name: userState.name, isBot: false, connected: true },
+        },
+      });
+      attachOnlineRoomListener(dbPath, code, kind, "red", true);
+    } catch (_) {
+      showToast("⚠️ Could not create room. Please try again!");
+    } finally {
+      if (createBtn) createBtn.disabled = false;
     }
-    const code = genRoomCode();
-    const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
-    await db.ref(dbPath).set({
-      kind,
-      code,
-      hostUid: userState.uid,
-      status: "waiting",
-      createdAt: Date.now(),
-      seats: {
-        red: { uid: userState.uid, name: userState.name, isBot: false, connected: true },
-      },
-    });
-    attachOnlineRoomListener(dbPath, code, kind, "red", true);
   }
 
   async function joinOnlineRoom(kind, rawCode) {
     const code = (rawCode || "").trim().toUpperCase();
     if (code.length < 4) return showToast("⚠️ Enter a valid 6-char room code!");
-    const db = await getDb();
-    if (!db) return showToast("⚠️ Online server unavailable!");
-    const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
-    const snap = await db.ref(dbPath).once("value");
-    if (!snap.exists()) return showToast("❌ Room not found!");
-    const room = snap.val();
-    if (room.status !== "waiting") return showToast("⚠️ Match already started!");
-    const seatColors = kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
-    const existingColor = seatColors.find((c) => room.seats?.[c]?.uid === userState.uid);
-    const openColor = existingColor || seatColors.find((c) => !room.seats || !room.seats[c]);
-    if (!openColor) return showToast("⚠️ Room is full!");
+    try {
+      const db = await getDb().catch(() => null);
+      if (!db) return showToast("⚠️ Online server unavailable!");
+      const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
+      const snap = await db.ref(dbPath).once("value");
+      if (!snap.exists()) return showToast("❌ Room not found!");
+      const room = snap.val();
+      if (room.status !== "waiting") return showToast("⚠️ Match already started!");
+      const seatColors = kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
+      const existingColor = seatColors.find((c) => room.seats?.[c]?.uid === userState.uid);
+      const openColor = existingColor || seatColors.find((c) => !room.seats || !room.seats[c]);
+      if (!openColor) return showToast("⚠️ Room is full!");
 
-    if (kind === "tourney" && !existingColor) {
-      const today = getTodayStr();
-      const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
-      if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
-      if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
-      const ok = await deductCoinsTx(250);
-      if (!ok) return showToast("⚠️ Insufficient Coins!");
-      showToast("🏆 -250 Coins • Joined Tournament!");
+      if (kind === "tourney" && !existingColor) {
+        const today = getTodayStr();
+        const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
+        if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
+        if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
+        const ok = await deductCoinsTx(250);
+        if (!ok) return showToast("⚠️ Insufficient Coins!");
+        showToast("🏆 -250 Coins • Joined Tournament!");
+      }
+
+      await db.ref(`${dbPath}/seats/${openColor}`).set({
+        uid: userState.uid,
+        name: userState.name,
+        isBot: false,
+        connected: true,
+      });
+      attachOnlineRoomListener(dbPath, code, kind, openColor, room.hostUid === userState.uid);
+    } catch (_) {
+      showToast("⚠️ Could not join room. Please try again!");
     }
-
-    await db.ref(`${dbPath}/seats/${openColor}`).set({
-      uid: userState.uid,
-      name: userState.name,
-      isBot: false,
-      connected: true,
-    });
-    attachOnlineRoomListener(dbPath, code, kind, openColor, room.hostUid === userState.uid);
   }
 
   // ==================== UI Bindings & Pause Hooks ====================
@@ -1525,10 +1605,29 @@
 
   document.getElementById("btn-online-create").addEventListener("click", () => createOnlineRoom(onlineRoom.kind));
   document.getElementById("btn-online-join").addEventListener("click", () => joinOnlineRoom(onlineRoom.kind, el.inputRoomCode.value));
-  document.getElementById("btn-copy-room").addEventListener("click", () => {
+  document.getElementById("btn-copy-room").addEventListener("click", async () => {
     const link = getOnlineInviteLink(onlineRoom.kind, onlineRoom.code);
-    try { navigator.clipboard?.writeText(link); } catch (_) {}
-    showToast("📋 Invite link copied!");
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (_) {}
+    }
+    showToast(copied ? "✅ Invite Link Copied!" : "📋 Copy failed — share code: " + onlineRoom.code);
   });
   document.getElementById("btn-share-room").addEventListener("click", () => {
     const link = getOnlineInviteLink(onlineRoom.kind, onlineRoom.code);
@@ -1617,7 +1716,9 @@
   }
   el.btnMusic.addEventListener("click", () => {
     bgmMuted = !bgmMuted;
-    try { localStorage.setItem("ludo_bgm_muted", bgmMuted ? "1" : "0"); } catch (_) {}
+    try { localStorage.setItem("tz_ludo_bgm_v2", bgmMuted ? "off" : "on"); } catch (_) {}
+    ensureAudio();
+    if (!bgmMuted && !bgmTimer) tickBgm();
     syncAudioUi();
   });
   el.btnSound.addEventListener("click", () => {
