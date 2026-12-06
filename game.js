@@ -932,6 +932,9 @@
     el.turnDot.style.background = COLOR_HEX[cur];
 
     if (el.diceTray) {
+      el.diceTray.style.display = "";
+      el.diceTray.style.opacity = "1";
+      el.diceTray.style.visibility = "visible";
       el.diceTray.classList.toggle("can-roll", canRoll);
       el.diceTray.classList.toggle("is-rolling", isDiceRolling);
       el.diceTray.classList.toggle("is-disabled", !canRoll);
@@ -939,6 +942,9 @@
       el.diceTray.tabIndex = canRoll ? 0 : -1;
     }
     if (el.diceUnit) {
+      el.diceUnit.style.display = "";
+      el.diceUnit.style.opacity = "1";
+      el.diceUnit.style.visibility = "visible";
       el.diceUnit.classList.toggle("can-roll", canRoll);
       el.diceUnit.classList.toggle("is-disabled", !canRoll);
     }
@@ -953,11 +959,10 @@
     }
 
     if (game.phase === "WAIT_ROLL") {
-      const turnLead = meta.name === "You" ? "Your Turn" : `${meta.name}'s Turn`;
       el.turnText.textContent = isDiceRolling
-        ? `${meta.name} is rolling...`
+        ? `${meta?.isBot ? "🤖 " : ""}${meta.name} is rolling...`
         : myTurn
-          ? `${turnLead} — Tap Dice!`
+          ? "Your Turn — Roll Dice!"
           : `Waiting for ${meta.name}...`;
       el.btnRoll.disabled = !canRoll;
       el.diceLabel.textContent = isDiceRolling
@@ -974,13 +979,15 @@
         ? `${meta.name} is re-rolling...`
         : myTurn
           ? `${meta.name} rolled ${game.dice} — Tap a glowing pawn!`
-          : `${meta.name} rolled ${game.dice}...`;
+          : `🤖 ${meta.name} rolled ${game.dice} — moving pawn!`;
       el.btnRoll.disabled = true;
       el.diceLabel.textContent = isDiceRolling ? "ROLLING..." : `ROLLED ${game.dice}`;
       el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
       el.btnPassTurn.classList.add("hidden");
     } else if (game.phase === "NO_MOVES_DECIDE") {
-      el.turnText.textContent = `${meta.name} rolled ${game.dice} — No moves!`;
+      el.turnText.textContent = meta?.isBot
+        ? `🤖 ${meta.name} rolled ${game.dice} — No moves`
+        : `${meta.name} rolled ${game.dice} — No moves!`;
       el.btnRoll.disabled = true;
       el.diceLabel.textContent = isDiceRolling ? "ROLLING..." : "NO MOVES";
       el.btnRerollAd.disabled = !(myTurn && !game.rerollUsedThisTurn && !animLock);
@@ -1115,7 +1122,7 @@
         } else {
           game.phase = "NO_MOVES_DECIDE";
           renderAll();
-          setTimeout(() => advanceTurn(), 900);
+          noMoveTimer = setTimeout(() => advanceTurn(), 650);
         }
         return;
       }
@@ -1131,105 +1138,114 @@
   async function performPawnMove(color, pawnIdx) {
     animLock = true;
     renderControls();
-
-    const startPos = game.pawns[color][pawnIdx];
-    const diceVal = game.dice;
     const pEl = pawnElements[`${color}-${pawnIdx}`];
+    const isBotMover = Boolean(game.playersMeta[color]?.isBot);
+    let bonusTurn = false;
 
-    if (startPos === -1) {
-      // Hop out of base to start tile (0)
-      game.pawns[color][pawnIdx] = 0;
-      pEl.classList.add("hopping");
-      playPawnStep();
-      renderPawns();
-      await sleep(190);
-      pEl.classList.remove("hopping");
-      pEl.classList.add("landing");
-      setTimeout(() => pEl.classList.remove("landing"), 230);
-    } else {
-      for (let s = 1; s <= diceVal; s++) {
-        game.pawns[color][pawnIdx] = startPos + s;
-        pEl.classList.add("hopping");
+    try {
+      const startPos = game.pawns[color][pawnIdx];
+      const diceVal = game.dice;
+      if (pEl && isBotMover) pEl.classList.add("bot-moving");
+
+      if (startPos === -1) {
+        game.pawns[color][pawnIdx] = 0;
+        if (pEl) pEl.classList.add("hopping");
         playPawnStep();
         renderPawns();
-        await sleep(155);
-        pEl.classList.remove("hopping");
-        if (s === diceVal) {
+        await sleep(190);
+        if (pEl) {
+          pEl.classList.remove("hopping");
           pEl.classList.add("landing");
           setTimeout(() => pEl.classList.remove("landing"), 230);
         }
-        await sleep(30);
+      } else {
+        for (let s = 1; s <= diceVal; s++) {
+          game.pawns[color][pawnIdx] = startPos + s;
+          if (pEl) pEl.classList.add("hopping");
+          playPawnStep();
+          renderPawns();
+          await sleep(155);
+          if (pEl) {
+            pEl.classList.remove("hopping");
+            if (s === diceVal) {
+              pEl.classList.add("landing");
+              setTimeout(() => pEl.classList.remove("landing"), 230);
+            }
+          }
+          await sleep(30);
+        }
       }
-    }
 
-    const endPos = game.pawns[color][pawnIdx];
-    const [fxX, fxY] = getPawnBoardPct(color, pawnIdx, endPos);
-    let bonusTurn = diceVal === 6;
+      const endPos = game.pawns[color][pawnIdx];
+      const [fxX, fxY] = getPawnBoardPct(color, pawnIdx, endPos);
+      bonusTurn = diceVal === 6;
 
-    // Check capture on outer track (0..50)
-    if (endPos >= 0 && endPos <= 50) {
-      const gIdx = getGlobalTrackIndex(color, endPos);
-      if (!SAFE_TRACK_INDICES.has(gIdx)) {
-        for (const oppColor of game.activeColors) {
-          if (oppColor === color) continue;
-          for (let oi = 0; oi < 4; oi++) {
-            const oppPos = game.pawns[oppColor][oi];
-            if (oppPos >= 0 && oppPos <= 50 && getGlobalTrackIndex(oppColor, oppPos) === gIdx) {
-              game.pawns[oppColor][oi] = -1;
-              bonusTurn = true;
-              playCapture();
-              spawnFxBurst(fxX, fxY, COLOR_HEX[oppColor]);
-              triggerBoardShake();
-              showToast(`${COLOR_NAMES[color]} captured ${COLOR_NAMES[oppColor]}!`);
-              try {
-                tg?.HapticFeedback?.notificationOccurred?.("success");
-              } catch (_) {}
-              if (game.mode === "bot") {
-                if (game.playersMeta[color]?.isBot) {
-                  scheduleBotSpecificPoke(color, oppColor, [POKE_PHRASES[5], POKE_PHRASES[4], POKE_PHRASES[6]], 280);
-                } else {
-                  scheduleBotReactionPoke(color, [POKE_PHRASES[7], POKE_PHRASES[3]], 320);
+      // Check capture on outer track (0..50)
+      if (endPos >= 0 && endPos <= 50) {
+        const gIdx = getGlobalTrackIndex(color, endPos);
+        if (!SAFE_TRACK_INDICES.has(gIdx)) {
+          for (const oppColor of game.activeColors) {
+            if (oppColor === color) continue;
+            for (let oi = 0; oi < 4; oi++) {
+              const oppPos = game.pawns[oppColor][oi];
+              if (oppPos >= 0 && oppPos <= 50 && getGlobalTrackIndex(oppColor, oppPos) === gIdx) {
+                game.pawns[oppColor][oi] = -1;
+                bonusTurn = true;
+                playCapture();
+                spawnFxBurst(fxX, fxY, COLOR_HEX[oppColor]);
+                triggerBoardShake();
+                showToast(`${COLOR_NAMES[color]} captured ${COLOR_NAMES[oppColor]}!`);
+                try {
+                  tg?.HapticFeedback?.notificationOccurred?.("success");
+                } catch (_) {}
+                if (game.mode === "bot") {
+                  if (game.playersMeta[color]?.isBot) {
+                    scheduleBotSpecificPoke(color, oppColor, [POKE_PHRASES[5], POKE_PHRASES[4], POKE_PHRASES[6]], 280);
+                  } else {
+                    scheduleBotReactionPoke(color, [POKE_PHRASES[7], POKE_PHRASES[3]], 320);
+                  }
                 }
               }
             }
           }
         }
       }
-    }
 
-    // Check reaching Home Center (56)
-    if (endPos === 56) {
-      bonusTurn = true;
-      playHomeReached();
-      spawnFxBurst(fxX, fxY, COLOR_HEX[color]);
-      triggerBoardShake();
-      showToast(`${COLOR_NAMES[color]} pawn reached Home! 👑`);
-      if (game.mode === "bot") {
-        if (game.playersMeta[color]?.isBot) {
-          const humanColor = game.activeColors.find((c) => !game.playersMeta[c]?.isBot);
-          if (humanColor) scheduleBotSpecificPoke(color, humanColor, [POKE_PHRASES[3], POKE_PHRASES[5]], 320);
-        } else {
-          scheduleBotReactionPoke(color, [POKE_PHRASES[7]], 340);
-        }
-      }
-      if (game.pawns[color].every((p) => p === 56) && !game.rankings.includes(color)) {
-        game.rankings.push(color);
-        if (game.rankings.length >= game.activeColors.length - 1) {
-          // Add remaining player(s) to rankings and end game
-          for (const c of game.activeColors) {
-            if (!game.rankings.includes(c)) game.rankings.push(c);
+      // Check reaching Home Center (56)
+      if (endPos === 56) {
+        bonusTurn = true;
+        playHomeReached();
+        spawnFxBurst(fxX, fxY, COLOR_HEX[color]);
+        triggerBoardShake();
+        showToast(`${COLOR_NAMES[color]} pawn reached Home! 👑`);
+        if (game.mode === "bot") {
+          if (game.playersMeta[color]?.isBot) {
+            const humanColor = game.activeColors.find((c) => !game.playersMeta[c]?.isBot);
+            if (humanColor) scheduleBotSpecificPoke(color, humanColor, [POKE_PHRASES[3], POKE_PHRASES[5]], 320);
+          } else {
+            scheduleBotReactionPoke(color, [POKE_PHRASES[7]], 340);
           }
-          game.phase = "GAME_OVER";
-          animLock = false;
-          renderAll();
-          playVictory();
-          showVictoryModal();
-          return;
+        }
+        if (game.pawns[color].every((p) => p === 56) && !game.rankings.includes(color)) {
+          game.rankings.push(color);
+          if (game.rankings.length >= game.activeColors.length - 1) {
+            for (const c of game.activeColors) {
+              if (!game.rankings.includes(c)) game.rankings.push(c);
+            }
+            game.phase = "GAME_OVER";
+            animLock = false;
+            renderAll();
+            playVictory();
+            showVictoryModal();
+            return;
+          }
         }
       }
+    } finally {
+      if (pEl) pEl.classList.remove("bot-moving");
+      animLock = false;
     }
 
-    animLock = false;
     if (bonusTurn && !game.rankings.includes(color)) {
       game.phase = "WAIT_ROLL";
       game.dice = null;
