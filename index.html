@@ -3,404 +3,212 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <meta name="theme-color" content="#7c4318" />
-  <title>Ludo Express — 3D Royal Multiplayer</title>
+  <title>Ludo Express — 3D Royal Arcade</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src='//libtl.com/sdk.js' data-zone='12401858' data-sdk='show_12401858'></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="//libtl.com/sdk.js" data-zone="12401858" data-sdk="show_12401858"></script>
   <link rel="stylesheet" href="style.css" />
-  <style>
-    .app-shell { padding-top: calc(max(8px, env(safe-area-inset-top, 0px)) + 28px) !important; }
-  </style>
 </head>
 <body>
-  <!-- Sunlit Golden Dust Sparkles -->
-  <div class="table-sparkles" aria-hidden="true">
-    <span></span><span></span><span></span><span></span><span></span>
-    <span></span><span></span><span></span><span></span><span></span>
-  </div>
-
-  <div class="app-shell">
-    <!-- Top Royal HUD Bar -->
+  <div id="app" class="app-shell">
+    <!-- Compact Top HUD -->
     <header class="top-bar">
-      <div class="player-hud-badge">
-        <div class="avatar-crown-ring" aria-hidden="true">
-          <span class="avatar-crown-top">👑</span>
-          <span class="avatar-face">🦁</span>
-        </div>
-        <div class="player-hud-info">
-          <span id="player-profile-name" class="player-hud-name">Royal Player</span>
-          <div class="player-status-row">
-            <span class="online-dot" aria-hidden="true"></span>
-            <span class="online-label">ONLINE</span>
-            <span id="mode-pill" class="mode-pill">3D ROYAL</span>
-          </div>
+      <div class="top-bar-left">
+        <span class="player-badge" id="hud-player-name">Player</span>
+        <div class="econ-pill">
+          <span class="econ-coins">🪙 <strong id="hud-coins">100</strong></span>
+          <span class="econ-sep">|</span>
+          <span class="econ-wallet">💳 <strong id="hud-wallet">₹0.00</strong></span>
         </div>
       </div>
       <div class="top-actions">
-        <span id="turn-shot-clock" class="shot-clock-pill hidden" title="15s Turn Clock">⏱ 15s</span>
-        <button id="btn-music" class="jewel-btn jewel-emerald" type="button" aria-label="Toggle music" title="Music">🎵</button>
-        <button id="btn-sound" class="jewel-btn jewel-sapphire" type="button" aria-label="Toggle sound effects" title="SFX">🔊</button>
-        <button id="btn-rules" class="jewel-btn jewel-ruby" type="button" aria-label="Game rules" title="Rules">?</button>
-        <button id="btnPauseGame" class="jewel-btn jewel-sapphire hidden" type="button" aria-label="Pause Game" title="Pause">⏸</button>
-        <button id="btn-home" class="jewel-btn jewel-gold hidden" type="button" aria-label="Back to menu" title="Menu">🏠</button>
+        <button id="btn-music" class="icon-btn" type="button" aria-label="Toggle BGM" title="BGM">🎵</button>
+        <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle SFX" title="SFX">🔊</button>
+        <button id="btnPauseGame" class="icon-btn hidden" type="button" aria-label="Pause Game" title="Pause">⏸</button>
+        <button id="btn-modes-top" class="icon-btn hidden" type="button" aria-label="Back to Modes" title="Modes">🏁</button>
       </div>
     </header>
 
-    <!-- LOBBY / HOME SCREEN -->
-    <main id="screen-lobby" class="screen lobby-screen">
-      <!-- Grand Royal Ribbon Crest & 3D Mini-Board Showcase -->
-      <section class="royal-hero">
-        <div class="ribbon-crest">
-          <div class="ribbon-wing left" aria-hidden="true"></div>
-          <div class="ribbon-body">
-            <h1 class="crest-title">LUDO EXPRESS</h1>
-          </div>
-          <div class="ribbon-wing right" aria-hidden="true"></div>
-        </div>
-        <div class="crest-plaque">👑 ROYAL 3D MULTIPLAYER 👑</div>
-
-        <div class="showcase-stage">
-          <div class="sunbeams" aria-hidden="true"></div>
-          <div class="mini-board-3d" aria-hidden="true">
-            <div class="mb-quad red"></div>
-            <div class="mb-quad green"></div>
-            <div class="mb-quad yellow"></div>
-            <div class="mb-quad blue"></div>
-            <div class="mb-center"></div>
-          </div>
-          <div class="hero-showcase">
-            <div class="hero-pawn red" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-            <div class="hero-pawn green" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-            <button id="hero-dice-btn" class="hero-dice-btn" type="button" aria-label="Spin showcase 3D dice">
-              <div class="hero-cube-scene">
-                <div class="hero-cube" id="hero-cube">
-                  <div class="hc-face hc-1"><span class="pip red-pip"></span></div>
-                  <div class="hc-face hc-2"><span class="pip"></span><span class="pip"></span></div>
-                  <div class="hc-face hc-3"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                  <div class="hc-face hc-4"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                  <div class="hc-face hc-5"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-                  <div class="hc-face hc-6"><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span><span class="pip red-pip"></span></div>
-                </div>
-              </div>
-            </button>
-            <div class="hero-pawn yellow" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
-            <div class="hero-pawn blue" aria-hidden="true"><span class="hp-head"></span><span class="hp-stem"></span><span class="hp-base"></span></div>
+    <!-- START / MODE SELECTION SCREEN -->
+    <main id="screen-lobby" class="screen lobby-screen" aria-label="Mode Selection">
+      <div class="royal-hero">
+        <div class="hero-crest">
+          <span class="hero-crown" aria-hidden="true">👑</span>
+          <div>
+            <h1 class="hero-title">LUDO EXPRESS</h1>
+            <p class="hero-sub">3D Royal Arcade • Zero-Lag AI</p>
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- Colorful Glossy 3D Mode Tiles -->
-      <section class="mode-cards" aria-label="Game Modes">
-        <!-- 1. Featured Online Multiplayer Card (Rich Emerald & Burnished Gold) -->
-        <div class="arcade-tile tile-emerald mode-card">
-          <span class="corner-ribbon ribbon-gold">LIVE P2P</span>
-          <div class="mode-card-head">
-            <div class="badge-3d badge-emerald" aria-hidden="true">
-              <span class="b3d-main">🌐</span>
-              <span class="b3d-sub">👑</span>
-            </div>
+      <section class="mode-list" aria-label="Game Modes">
+        <button id="btn-mode-free" class="mode-card mode-card--free" type="button">
+          <div class="mode-left">
+            <span class="mode-ico">🎲</span>
             <div>
-              <h3 class="mode-title">Online Multiplayer</h3>
-              <p class="mode-desc">Live room code or instant Telegram Challenge</p>
+              <div class="mode-name">Free Play (2P vs Bot)</div>
+              <div class="mode-desc">Red vs Bot Yellow • Win +15 Coins</div>
             </div>
           </div>
-          <div class="online-controls">
-            <div class="player-count-row">
-              <span class="field-label">Players:</span>
-              <div class="seg-group" id="online-seats-group">
-                <button type="button" class="seg-btn active" data-seats="2">2P</button>
-                <button type="button" class="seg-btn" data-seats="3">3P</button>
-                <button type="button" class="seg-btn" data-seats="4">4P</button>
-              </div>
-            </div>
-            <div class="online-btn-row">
-              <button id="btn-create-room" class="arcade-btn btn-gold btn-sheen" type="button">✨ CREATE ROOM</button>
-            </div>
-            <div class="join-row">
-              <input id="input-room-code" class="room-input" type="text" maxlength="5" placeholder="5-LETTER CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-              <button id="btn-join-room" class="arcade-btn btn-emerald" type="button">JOIN</button>
-            </div>
-          </div>
-        </div>
+          <span class="mode-pill mode-pill--green">FREE</span>
+        </button>
 
-        <!-- 2-Column Vibrant Action Row -->
-        <div class="mode-grid-2col">
-          <!-- Left Tile: Pass & Play (Royal Sapphire Blue) -->
-          <div class="arcade-tile tile-sapphire mode-card compact-tile">
-            <span class="corner-ribbon ribbon-cyan">LOCAL</span>
-            <div class="compact-head">
-              <div class="badge-3d badge-sapphire" aria-hidden="true">
-                <span class="b3d-main">👥</span>
-              </div>
-              <h3 class="mode-title">PASS &amp; PLAY</h3>
-              <p class="mode-desc">Same device</p>
-            </div>
-            <div class="compact-btn-row">
-              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="2">2P</button>
-              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="3">3P</button>
-              <button class="arcade-btn btn-blue btn-compact" type="button" data-pass="4">4P</button>
+        <button id="btn-mode-solo" class="mode-card mode-card--solo" type="button">
+          <div class="mode-left">
+            <span class="mode-ico">💰</span>
+            <div>
+              <div class="mode-name">Solo Prize Match</div>
+              <div id="lbl-solo-cap" class="mode-desc">2P vs Bot • Win +₹0.25 Wallet • Today: 0/5</div>
             </div>
           </div>
+          <span class="mode-pill mode-pill--gold">-50 🪙</span>
+        </button>
 
-          <!-- Right Tile: vs Smart Bot (Royal Ruby & Magenta) -->
-          <div class="arcade-tile tile-ruby mode-card compact-tile">
-            <span class="corner-ribbon ribbon-pink">VS AI</span>
-            <div class="compact-head">
-              <div class="badge-3d badge-ruby" aria-hidden="true">
-                <span class="b3d-main">🏆</span>
-                <span class="b3d-sub">🤖</span>
-              </div>
-              <h3 class="mode-title">VS SMART BOT</h3>
-              <p class="mode-desc">Instant solo</p>
-            </div>
-            <div class="compact-btn-row">
-              <button class="arcade-btn btn-crimson btn-compact" type="button" data-bot="2">1v1</button>
-              <button class="arcade-btn btn-crimson btn-compact" type="button" data-bot="4">4P ROYALE</button>
+        <button id="btn-mode-duel" class="mode-card mode-card--duel" type="button">
+          <div class="mode-left">
+            <span class="mode-ico">⚔️</span>
+            <div>
+              <div class="mode-name">1v1 Pass &amp; Play Duel</div>
+              <div class="mode-desc">Local 2-Player duel on same device</div>
             </div>
           </div>
-        </div>
+          <span class="mode-pill mode-pill--cyan">LOCAL</span>
+        </button>
 
-        <!-- 3. Frosted-Glass Obsidian & Gold 4-Player Ludo Tournament Card -->
-        <button id="btn-ludo-tournament" class="tz-tourney-card" type="button">
-          <div class="tz-tourney-left">
-            <span class="tz-tourney-ico" aria-hidden="true">🏆</span>
-            <div class="tz-tourney-info">
-              <span class="tz-tourney-title">4-Player Ludo Tournament</span>
-              <span id="lbl-ludo-tourney-sub" class="tz-tourney-sub">2-Pawn Quick Ludo • Win +₹0.75 Wallet • Today: 0/2</span>
+        <button id="btn-mode-tourney" class="mode-card mode-card--tourney" type="button">
+          <div class="mode-left">
+            <span class="mode-ico">🏆</span>
+            <div>
+              <div class="mode-name">4-Player Ludo Tournament</div>
+              <div id="lbl-tourney-cap" class="mode-desc">2-Pawn Quick • +₹0.75 Wallet • Today: 0/2</div>
             </div>
           </div>
-          <span class="tz-tourney-pill">-250 🪙</span>
+          <span class="mode-pill mode-pill--amber">-250 🪙</span>
         </button>
       </section>
 
-      <!-- Chunky 3D Bottom Action Dock -->
-      <section class="social-bar">
-        <button id="btn-challenge-lobby" class="arcade-btn btn-telegram dock-btn" type="button">⚔️ CHALLENGE FRIEND</button>
-        <button id="btn-more-games-lobby" class="arcade-btn btn-purple dock-btn" type="button">🎮 MORE GAMES</button>
-      </section>
+      <footer class="lobby-note">
+        <span>⚡ First-Move Timer Freeze • Tap opponents in-game to Poke!</span>
+      </footer>
     </main>
-
-    <!-- ONLINE WAITING ROOM -->
-    <section id="screen-waiting" class="screen waiting-screen hidden">
-      <div class="wood-card waiting-card">
-        <span class="waiting-badge" id="waiting-role-badge">HOSTING ROOM</span>
-        <h2 class="waiting-title">Room Code</h2>
-        <div class="room-code-display" id="waiting-room-code">-----</div>
-        <p id="waiting-status" class="waiting-status">Waiting for players to join...</p>
-
-        <div id="waiting-players" class="waiting-players"></div>
-
-        <div class="waiting-actions">
-          <button id="btn-copy-link" class="arcade-btn btn-gold" type="button">📋 COPY INVITE LINK</button>
-          <button id="btn-share-room" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
-          <button id="btn-start-online" class="arcade-btn btn-emerald hidden" type="button">▶ START MATCH</button>
-          <button id="btn-leave-room" class="arcade-btn btn-slate" type="button">LEAVE ROOM</button>
-        </div>
-      </div>
-    </section>
 
     <!-- GAMEPLAY SCREEN -->
-    <main id="screen-game" class="screen game-screen hidden">
-      <!-- Player HUD Strip -->
+    <main id="screen-game" class="screen game-screen hidden" aria-label="Ludo Gameplay">
+      <!-- 4 Player Status Pills -->
       <section id="players-hud" class="players-hud" aria-label="Players"></section>
 
-      <!-- 3D Perspective Royal Wooden Ludo Board -->
+      <!-- 95vw 3D Beveled Wooden Ludo Board -->
       <section class="board-stage" aria-label="Ludo Board">
-        <div class="board-frame" id="board-frame">
-          <div id="ludo-board" class="ludo-board">
-            <!-- 15x15 Grid + Center + Home Bases + 3D Pawns rendered by game.js -->
-          </div>
+        <div id="board-frame" class="board-frame">
+          <div id="ludo-board" class="ludo-board"></div>
         </div>
       </section>
 
-      <!-- Turn & 3D Dice Control Dock -->
+      <!-- Bottom Control Dock -->
       <section class="control-dock">
+        <div class="turn-banner">
+          <span id="turn-dot" class="turn-dot"></span>
+          <span id="turn-text" class="turn-text">Your Turn — Roll Dice!</span>
+          <span id="turn-shot-clock" class="shot-clock hidden">⏱ 15s</span>
+          <span id="match-clock" class="match-clock">00:00</span>
+        </div>
+
         <div class="dice-dock">
-          <div class="dice-unit" id="dice-unit">
-            <div class="dice-tray" id="dice-tray" role="button" tabindex="0" aria-label="Tap dice to roll" aria-disabled="false">
-              <span class="dice-pulse-ring" aria-hidden="true"></span>
-              <div class="dice-scene" id="dice-scene">
-                <div class="dice-cube" id="dice-3d">
-                  <span class="cube-core core-xy" aria-hidden="true"></span>
-                  <span class="cube-core core-xz" aria-hidden="true"></span>
-                  <span class="cube-core core-yz" aria-hidden="true"></span>
-                  <div class="cube-face face-1" id="dice-face">
-                    <span></span><span></span><span></span>
-                    <span></span><span class="pip red-pip"></span><span></span>
-                    <span></span><span></span><span></span>
-                  </div>
-                  <div class="cube-face face-2">
-                    <span class="pip"></span><span></span><span></span>
-                    <span></span><span></span><span></span>
-                    <span></span><span></span><span class="pip"></span>
-                  </div>
-                  <div class="cube-face face-3">
-                    <span class="pip"></span><span></span><span></span>
-                    <span></span><span class="pip"></span><span></span>
-                    <span></span><span></span><span class="pip"></span>
-                  </div>
-                  <div class="cube-face face-4">
-                    <span class="pip"></span><span></span><span class="pip"></span>
-                    <span></span><span></span><span></span>
-                    <span class="pip"></span><span></span><span class="pip"></span>
-                  </div>
-                  <div class="cube-face face-5">
-                    <span class="pip"></span><span></span><span class="pip"></span>
-                    <span></span><span class="pip"></span><span></span>
-                    <span class="pip"></span><span></span><span class="pip"></span>
-                  </div>
-                  <div class="cube-face face-6">
-                    <span class="pip red-pip"></span><span></span><span class="pip red-pip"></span>
-                    <span class="pip red-pip"></span><span></span><span class="pip red-pip"></span>
-                    <span class="pip red-pip"></span><span></span><span class="pip red-pip"></span>
-                  </div>
-                </div>
-              </div>
+          <div id="dice-tray" class="dice-tray" role="button" tabindex="0" aria-label="Tap dice to roll">
+            <div id="dice-cube" class="dice-cube" data-face="1">
+              <div class="cube-face face-1"><span class="pip red"></span></div>
+              <div class="cube-face face-2"><span class="pip"></span><span class="pip"></span></div>
+              <div class="cube-face face-3"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+              <div class="cube-face face-4"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+              <div class="cube-face face-5"><span class="pip"></span><span class="pip"></span><span class="pip red"></span><span class="pip"></span><span class="pip"></span></div>
+              <div class="cube-face face-6"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
             </div>
-            <span class="dice-label" id="dice-label">TAP DICE</span>
           </div>
 
-          <div class="dock-side-panel">
-            <div class="turn-banner" id="turn-banner">
-              <span class="turn-dot" id="turn-dot"></span>
-              <span id="turn-text" class="turn-text">Red's Turn — Roll Dice!</span>
-            </div>
-
-            <div class="dock-side-actions">
-              <button id="btn-roll" class="arcade-btn btn-emerald btn-sm btn-roll-main" type="button">
-                🎲 ROLL DICE
-              </button>
-              <div class="dock-secondary-actions">
-                <button id="btn-reroll-ad" class="arcade-btn btn-gold btn-sm" type="button" disabled>
-                  🎲 RE-ROLL (AD)
-                </button>
-                <button id="btn-pass-turn" class="arcade-btn btn-slate btn-sm hidden" type="button">
-                  ⏭️ PASS TURN
-                </button>
-              </div>
-            </div>
+          <div class="roll-actions">
+            <button id="btn-roll" class="roll-btn" type="button">🎲 ROLL DICE</button>
+            <button id="btn-reroll-ad" class="reroll-btn" type="button" disabled>🍀 Lucky Re-Roll (AD)</button>
           </div>
         </div>
-      </section>
-
-      <!-- Bottom Utility Bar -->
-      <section class="game-footer-bar">
-        <button id="btn-challenge-game" class="arcade-btn btn-telegram btn-sm" type="button">⚔️ CHALLENGE FRIEND</button>
-        <button id="btn-more-games-game" class="arcade-btn btn-purple btn-sm" type="button">🎮 MORE GAMES</button>
       </section>
     </main>
   </div>
 
-  <!-- PAUSE MODAL -->
-  <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-    <div class="wood-card modal-card">
-      <div class="victory-crown" aria-hidden="true">⏸️</div>
-      <h2 id="pause-title" class="modal-title">Game Paused</h2>
-      <div class="modal-actions">
-        <button id="btnPauseResume" class="arcade-btn btn-emerald" type="button">▶️ RESUME</button>
-        <button id="btnPauseRestart" class="arcade-btn btn-gold" type="button">🔄 RESTART</button>
-        <button id="btnPauseSound" class="arcade-btn btn-slate" type="button">🔊 SOUND: ON</button>
-        <button id="btnPauseLobby" class="arcade-btn btn-telegram" type="button">🏠 BACK TO LOBBY</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- VICTORY MODAL -->
-  <div id="modal-victory" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
-    <div class="wood-card modal-card">
-      <div class="victory-crown" aria-hidden="true">🏆</div>
-      <h2 id="victory-title" class="modal-title">Match Complete!</h2>
-      <div id="victory-rankings" class="victory-rankings"></div>
-      <div class="modal-actions">
-        <button id="btn-play-again" class="arcade-btn btn-emerald" type="button">🔄 PLAY AGAIN</button>
-        <button id="btn-victory-share" class="arcade-btn btn-telegram" type="button">⚔️ CHALLENGE FRIEND</button>
-        <button id="btn-victory-menu" class="arcade-btn btn-slate" type="button">🏠 MAIN MENU</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- RULES MODAL -->
-  <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
-    <div class="wood-card modal-card">
-      <h2 id="rules-title" class="modal-title">📜 Ludo Express Rules</h2>
-      <ul class="rules-list">
-        <li><strong>Exit Base:</strong> Roll a <strong>6</strong> to move a pawn onto your colored start tile.</li>
-        <li><strong>Bonus Turn:</strong> Rolling a <strong>6</strong>, capturing an opponent, or reaching the center home grants an extra roll!</li>
-        <li><strong>Safe Stars:</strong> Pawns on colored start tiles or <strong>★</strong> star tiles cannot be captured.</li>
-        <li><strong>Exact Home:</strong> You must roll the exact number needed to enter the center crown triangle.</li>
-        <li><strong>Re-Roll (Ad):</strong> Once per turn after rolling, tap <strong>🎲 RE-ROLL DICE (AD)</strong> for a second chance!</li>
-      </ul>
-      <button id="btn-close-rules" class="arcade-btn btn-gold" type="button">GOT IT!</button>
-    </div>
-  </div>
-
-  <!-- FLOATING FUN POKE POPOVER -->
-  <div id="poke-popover" class="poke-popover hidden" role="dialog" aria-label="Send Fun Poke">
-    <div class="poke-popover-arrow" aria-hidden="true"></div>
-    <div class="poke-popover-head">
-      <span id="poke-popover-title" class="poke-popover-title">Poke Player</span>
-      <button id="poke-popover-close" class="poke-popover-close" type="button" aria-label="Close poke menu">✕</button>
-    </div>
-    <div id="poke-phrases-grid" class="poke-phrases-grid"></div>
-  </div>
-
-  <!-- BOLD COMIC SPEECH BUBBLE -->
-  <div id="poke-bubble" class="poke-bubble hidden" role="status" aria-live="polite">
-    <div class="poke-bubble-arrow" aria-hidden="true"></div>
-    <span id="poke-bubble-text" class="poke-bubble-text"></span>
-  </div>
-
-  <!-- FLYING EMOJI PARTICLES LAYER -->
-  <div id="poke-fx-layer" class="poke-fx-layer" aria-hidden="true"></div>
-
   <!-- 4-Player Knockout Tournament Bracket Modal -->
-  <div id="modal-tourney-bracket" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tourney-bracket-title">
-    <div class="modal-card tz-bracket-card">
-      <div class="tz-bracket-badge">🏆 4-PLAYER KNOCKOUT</div>
-      <h2 id="tourney-bracket-title" class="modal-title">Ludo Tournament</h2>
-      <p id="tourney-bracket-sub" class="modal-sub">2-Pawn Quick Ludo · 15s Shot Clock · Prize: ₹0.75</p>
+  <div id="modal-bracket" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bracket-title">
+    <div class="modal-card">
+      <div class="modal-badge">🏆 4-PLAYER KNOCKOUT</div>
+      <h2 id="bracket-title" class="modal-title">Ludo Tournament</h2>
+      <p class="modal-sub">2-Pawn Quick Ludo • 15s Shot Clock • Prize: ₹0.75</p>
 
-      <div class="tz-bracket-grid">
-        <div class="tz-bracket-col">
-          <div class="tz-bracket-lbl">SEMIFINALS</div>
-          <div class="tz-match-box" id="tb-sf1">
-            <div class="tz-slot" id="tb-sf1-p1">👑 You</div>
-            <div class="tz-vs">vs</div>
-            <div class="tz-slot" id="tb-sf1-p2">🤖 Bot Emerald</div>
+      <div class="bracket-grid">
+        <div class="bracket-col">
+          <span class="bracket-lbl">SEMIFINALS</span>
+          <div class="bracket-box">
+            <div id="br-sf1-p1" class="br-slot">👑 You</div>
+            <div class="br-vs">vs</div>
+            <div id="br-sf1-p2" class="br-slot">🤖 Bot Emerald</div>
           </div>
-          <div class="tz-match-box" id="tb-sf2">
-            <div class="tz-slot" id="tb-sf2-p1">🤖 Bot Sapphire</div>
-            <div class="tz-vs">vs</div>
-            <div class="tz-slot" id="tb-sf2-p2">🤖 Bot Amber</div>
+          <div class="bracket-box">
+            <div id="br-sf2-p1" class="br-slot">🤖 Bot Sapphire</div>
+            <div class="br-vs">vs</div>
+            <div id="br-sf2-p2" class="br-slot">🤖 Bot Amber</div>
           </div>
         </div>
-
-        <div class="tz-bracket-arrow" aria-hidden="true">→</div>
-
-        <div class="tz-bracket-col">
-          <div class="tz-bracket-lbl">FINAL</div>
-          <div class="tz-match-box tz-match-box--final" id="tb-final">
-            <div class="tz-slot" id="tb-final-p1">TBD</div>
-            <div class="tz-vs">vs</div>
-            <div class="tz-slot" id="tb-final-p2">TBD</div>
+        <div class="bracket-arrow" aria-hidden="true">→</div>
+        <div class="bracket-col">
+          <span class="bracket-lbl">FINAL</span>
+          <div class="bracket-box bracket-box--final">
+            <div id="br-fin-p1" class="br-slot">TBD</div>
+            <div class="br-vs">vs</div>
+            <div id="br-fin-p2" class="br-slot">TBD</div>
           </div>
-          <div class="tz-champ-pill" id="tb-champ-pill">🏆 +₹0.75 Wallet</div>
+          <div class="bracket-prize">🏆 +₹0.75 Wallet</div>
         </div>
       </div>
 
       <div class="modal-actions">
-        <button id="btn-tourney-go" class="arcade-btn btn-gold" type="button">▶ Start Semifinal</button>
-        <button id="btn-tourney-close" class="arcade-btn btn-ghost" type="button">Back</button>
+        <button id="btn-bracket-go" class="modal-btn modal-btn--gold" type="button">▶ Start Semifinal</button>
+        <button id="btn-bracket-cancel" class="modal-btn modal-btn--ghost" type="button">Back</button>
       </div>
     </div>
   </div>
 
-  <!-- TOAST -->
+  <!-- Victory / Match Result Modal -->
+  <div id="modal-victory" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="modal-card">
+      <div id="victory-trophy" class="victory-trophy">🏆</div>
+      <h2 id="victory-title" class="modal-title">Royal Victory!</h2>
+      <p id="victory-sub" class="modal-sub">Match Complete</p>
+      <div id="victory-reward-pill" class="reward-pill hidden">+15 Coins!</div>
+      <div id="victory-rankings" class="rankings-list"></div>
+      <div class="modal-actions">
+        <button id="btn-victory-primary" class="modal-btn modal-btn--gold" type="button">▶ Play Again</button>
+        <button id="btn-victory-modes" class="modal-btn modal-btn--ghost" type="button">🏁 Mode Select</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simulated Ad Fallback Modal -->
+  <div id="modal-ad" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ad-title">
+    <div class="modal-card modal-card--compact">
+      <div class="ad-top">
+        <span class="ad-tag">SPONSORED AD</span>
+        <span id="ad-timer" class="ad-timer">3s</span>
+      </div>
+      <h2 id="ad-title" class="modal-title">TapZone Reward</h2>
+      <p id="ad-sub" class="modal-sub">Loading...</p>
+      <div class="ad-track"><div id="ad-fill" class="ad-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Poke Banter Popover & Bubble -->
+  <div id="poke-popover" class="poke-popover hidden" role="menu"></div>
+  <div id="poke-bubble" class="poke-bubble hidden" role="status" aria-live="polite"></div>
+
+  <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="presence.js" data-game="Ludo Express"></script>
-  <script src="prize-match.js"></script>
   <script src="tz-nav-pause.js"></script>
   <script src="game.js"></script>
 </body>
