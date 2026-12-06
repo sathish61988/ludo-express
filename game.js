@@ -330,7 +330,7 @@
   let bgmStep = 0;
 
   try {
-    bgmMuted = localStorage.getItem("ludo_bgm_muted") === "1";
+    bgmMuted = false; // Default BGM ON; auto-starts on first tap
     sfxMuted = localStorage.getItem("ludo_sfx_muted") === "1";
   } catch (_) {}
 
@@ -373,6 +373,10 @@
   function playCaptureSfx() { playTone(220, 0.14, "sawtooth", 0.14); playTone(150, 0.18, "triangle", 0.14, 0.08); }
   function playHomeSfx() { playTone(587, 0.1, "triangle", 0.14); playTone(880, 0.18, "triangle", 0.15, 0.08); }
   function playWinSfx() { [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.22, "triangle", 0.15, i * 0.09)); }
+  function playPokeBoing() {
+    playTone(360, 0.08, "triangle", 0.12, 0);
+    playTone(540, 0.11, "sine", 0.12, 0.05);
+  }
 
   function tickBgm() {
     if (bgmTimer) clearTimeout(bgmTimer);
@@ -427,7 +431,7 @@
     matchClock: document.getElementById("match-clock"),
     diceTray: document.getElementById("dice-tray"),
     diceCube: document.getElementById("dice-cube"),
-    btnRoll: document.getElementById("btn-roll"),
+    diceLabel: document.getElementById("dice-label"),
     btnRerollAd: document.getElementById("btn-reroll-ad"),
     modalBracket: document.getElementById("modal-bracket"),
     modalVictory: document.getElementById("modal-victory"),
@@ -528,12 +532,31 @@
         p.type = "button";
         p.className = `pawn ${color}`;
         p.setAttribute("aria-label", `${COLOR_NAMES[color]} pawn ${i + 1}`);
+        p.innerHTML = `<span class="pawn-head" aria-hidden="true"></span><span class="pawn-base" aria-hidden="true"></span>`;
         p.addEventListener("click", () => onHumanPawnClick(color, i));
         pawnsLayer.appendChild(p);
         pawnElements[`${color}-${i}`] = p;
       }
     }
     el.ludoBoard.appendChild(pawnsLayer);
+  }
+
+  function spawnFxBurst(xPct, yPct, colorHex) {
+    const layer = el.ludoBoard?.querySelector(".pawns-layer");
+    if (!layer) return;
+    for (let i = 0; i < 12; i++) {
+      const dot = document.createElement("span");
+      dot.className = "fx-particle";
+      const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
+      const dist = 16 + Math.random() * 24;
+      dot.style.left = `${xPct}%`;
+      dot.style.top = `${yPct}%`;
+      dot.style.background = i % 2 === 0 ? "#fde047" : colorHex;
+      dot.style.setProperty("--tx", `${Math.cos(ang) * dist}px`);
+      dot.style.setProperty("--ty", `${Math.sin(ang) * dist}px`);
+      layer.appendChild(dot);
+      setTimeout(() => dot.remove(), 580);
+    }
   }
 
   function getPawnPct(color, idx, pos) {
@@ -564,7 +587,8 @@
         if (curPlayer.color === color && match.turnState !== "GAME_OVER") chip.classList.add("active");
         const homeCnt = match.pawns[color].filter((x) => x === 56).length;
         const scoreStr = match.quickLudo ? `${Math.max(0, homeCnt - 2)}/2 🏠` : `${homeCnt}/4 🏠`;
-        chip.innerHTML = `<span class="hud-chip-name">${pObj.isBot ? "🤖 " : ""}${pObj.name}</span><span class="hud-chip-score">${scoreStr}</span>`;
+        const pokeBadge = pObj.isBot ? `<span class="hud-poke-badge" aria-hidden="true">💬</span>` : "";
+        chip.innerHTML = `${pokeBadge}<span class="hud-chip-name">${pObj.isBot ? "🤖 " : ""}${pObj.name}</span><span class="hud-chip-score">${scoreStr}</span>`;
         if (pObj.isBot) {
           chip.classList.add("pokeable");
           chip.addEventListener("click", (e) => openPokeMenu(pObj, e.currentTarget));
@@ -605,7 +629,16 @@
     const humanCanRoll = match.turnState === "WAIT_ROLL" && !curPlayer.isBot && !paused && !adBusy;
     el.diceTray.classList.toggle("can-roll", humanCanRoll);
     el.diceTray.classList.toggle("is-rolling", match.turnState === "ROLLING");
-    el.btnRoll.disabled = !humanCanRoll;
+    if (el.diceLabel) {
+      el.diceLabel.textContent =
+        match.turnState === "ROLLING"
+          ? "ROLLING..."
+          : humanCanRoll
+          ? "TAP DICE"
+          : curPlayer.isBot
+          ? "BOT TURN"
+          : `ROLLED ${match.dice || ""}`;
+    }
     el.btnRerollAd.disabled = !(
       (match.turnState === "WAIT_MOVE" || match.turnState === "WAIT_ROLL") &&
       !curPlayer.isBot &&
@@ -806,6 +839,8 @@
                 match.pawns[opp][oi] = -1;
                 bonusTurn = true;
                 playCaptureSfx();
+                const [fxX, fxY] = getPawnPct(color, pawnIdx, endPos);
+                spawnFxBurst(fxX, fxY, COLOR_HEX[opp]);
                 el.boardFrame?.classList.remove("shake");
                 void el.boardFrame?.offsetWidth;
                 el.boardFrame?.classList.add("shake");
@@ -820,6 +855,8 @@
       if (endPos === 56) {
         bonusTurn = true;
         playHomeSfx();
+        const [hx, hy] = getPawnPct(color, pawnIdx, 56);
+        spawnFxBurst(hx, hy, COLOR_HEX[color]);
         showToast(`👑 ${COLOR_NAMES[color]} pawn reached Home!`);
         if (match.pawns[color].every((x) => x === 56) && !match.rankings.includes(color)) {
           match.rankings.push(color);
@@ -1035,7 +1072,8 @@
   }
 
   // ==================== Poke Banter ====================
-  const POKES = ["⏰ Roll fast!", "👀 Watch out!", "😂 Missed!", "💥 Boom!"];
+  const POKES = ["Hurry up! ⏳", "Nice roll! 🎲", "Watch out! 🔥", "Boom! 💥"];
+  const BOT_REPLIES = ["Bring it on! 😎", "Watch me win! 🏆", "Too fast for you! ⚡", "Haha! 🎲"];
   function openPokeMenu(botPlayer, anchor) {
     el.pokePopover.innerHTML = "";
     POKES.forEach((phrase) => {
@@ -1045,9 +1083,19 @@
       b.textContent = phrase;
       b.addEventListener("click", () => {
         el.pokePopover.classList.add("hidden");
+        playPokeBoing();
+        anchor.classList.remove("poked");
+        void anchor.offsetWidth;
+        anchor.classList.add("poked");
         el.pokeBubble.textContent = `${userState.name} → ${botPlayer.name}: ${phrase}`;
         el.pokeBubble.classList.remove("hidden");
-        setTimeout(() => el.pokeBubble.classList.add("hidden"), 2000);
+        setTimeout(() => {
+          if (!match || match.turnState === "GAME_OVER") return;
+          const reply = BOT_REPLIES[Math.floor(Math.random() * BOT_REPLIES.length)];
+          el.pokeBubble.textContent = `🤖 ${botPlayer.name}: ${reply}`;
+          playPokeBoing();
+          setTimeout(() => el.pokeBubble.classList.add("hidden"), 1800);
+        }, 900);
       });
       el.pokePopover.appendChild(b);
     });
@@ -1063,10 +1111,11 @@
     const cur = match?.players[match.turnIndex];
     if (cur && !cur.isBot) performDiceRoll(cur.color, false);
   });
-  el.btnRoll.addEventListener("click", () => {
-    ensureAudio();
-    const cur = match?.players[match.turnIndex];
-    if (cur && !cur.isBot) performDiceRoll(cur.color, false);
+  el.diceTray.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      el.diceTray.click();
+    }
   });
   el.btnRerollAd.addEventListener("click", () => {
     if (!match || match.rerollUsed) return;

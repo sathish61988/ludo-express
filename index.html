@@ -9,6 +9,11 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Animated Floating Crown & Dice Particles -->
+  <div class="royal-particles" aria-hidden="true">
+    <span>👑</span><span>🎲</span><span>✨</span><span>👑</span><span>🎲</span><span>✨</span>
+  </div>
+
   <div id="app" class="app-shell">
     <!-- Compact Top HUD -->
     <header class="top-bar">
@@ -112,22 +117,44 @@
           <span id="match-clock" class="match-clock">00:00</span>
         </div>
 
-        <div class="dice-dock">
+        <div class="dice-dock dice-dock--centered">
           <div id="dice-tray" class="dice-tray" role="button" tabindex="0" aria-label="Tap dice to roll">
+            <span class="dice-pulse-ring" aria-hidden="true"></span>
             <div id="dice-cube" class="dice-cube" data-face="1">
-              <div class="cube-face face-1"><span class="pip red"></span></div>
-              <div class="cube-face face-2"><span class="pip"></span><span class="pip"></span></div>
-              <div class="cube-face face-3"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-              <div class="cube-face face-4"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
-              <div class="cube-face face-5"><span class="pip"></span><span class="pip"></span><span class="pip red"></span><span class="pip"></span><span class="pip"></span></div>
-              <div class="cube-face face-6"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+              <div class="cube-face face-1">
+                <span></span><span></span><span></span>
+                <span></span><span class="pip red"></span><span></span>
+                <span></span><span></span><span></span>
+              </div>
+              <div class="cube-face face-2">
+                <span class="pip"></span><span></span><span></span>
+                <span></span><span></span><span></span>
+                <span></span><span></span><span class="pip"></span>
+              </div>
+              <div class="cube-face face-3">
+                <span class="pip"></span><span></span><span></span>
+                <span></span><span class="pip"></span><span></span>
+                <span></span><span></span><span class="pip"></span>
+              </div>
+              <div class="cube-face face-4">
+                <span class="pip"></span><span></span><span class="pip"></span>
+                <span></span><span></span><span></span>
+                <span class="pip"></span><span></span><span class="pip"></span>
+              </div>
+              <div class="cube-face face-5">
+                <span class="pip"></span><span></span><span class="pip"></span>
+                <span></span><span class="pip red"></span><span></span>
+                <span class="pip"></span><span></span><span class="pip"></span>
+              </div>
+              <div class="cube-face face-6">
+                <span class="pip red"></span><span></span><span class="pip red"></span>
+                <span class="pip red"></span><span></span><span class="pip red"></span>
+                <span class="pip red"></span><span></span><span class="pip red"></span>
+              </div>
             </div>
           </div>
-
-          <div class="roll-actions">
-            <button id="btn-roll" class="roll-btn" type="button">🎲 ROLL DICE</button>
-            <button id="btn-reroll-ad" class="reroll-btn" type="button" disabled>🍀 Lucky Re-Roll (AD)</button>
-          </div>
+          <span id="dice-label" class="dice-label">TAP DICE</span>
+          <button id="btn-reroll-ad" class="reroll-btn reroll-btn--pill" type="button" disabled>🍀 Lucky Re-Roll (AD)</button>
         </div>
       </section>
     </main>

@@ -47,8 +47,18 @@
     try {
       tg?.HapticFeedback?.impactOccurred?.("light");
     } catch (_) {}
+    if (/^https:\/\/t\.me\//i.test(lobbyUrl) && tg && typeof tg.openTelegramLink === "function") {
+      try {
+        tg.openTelegramLink(lobbyUrl);
+        return;
+      } catch (_) {}
+    }
     global.location.href = lobbyUrl;
   }
+
+  global.addEventListener("pageshow", function () {
+    isNavigatingBack = false;
+  });
 
   function closeOpenModalIfAny() {
     const tzPause = document.getElementById("tzPauseModal");
