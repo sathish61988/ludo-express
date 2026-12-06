@@ -436,6 +436,17 @@
     modalBracket: document.getElementById("modal-bracket"),
     modalVictory: document.getElementById("modal-victory"),
     modalAd: document.getElementById("modal-ad"),
+    modalOnline: document.getElementById("modal-online"),
+    onlineModalTitle: document.getElementById("online-modal-title"),
+    onlineModalSub: document.getElementById("online-modal-sub"),
+    onlineSetupView: document.getElementById("online-setup-view"),
+    onlineWaitView: document.getElementById("online-wait-view"),
+    inputRoomCode: document.getElementById("input-room-code"),
+    lblRoomCode: document.getElementById("lbl-room-code"),
+    onlineSeatsList: document.getElementById("online-seats-list"),
+    onlineWaitStatus: document.getElementById("online-wait-status"),
+    btnOnlineStartNow: document.getElementById("btn-online-start-now"),
+    modalTourneyChoice: document.getElementById("modal-tourney-choice"),
     pokePopover: document.getElementById("poke-popover"),
     pokeBubble: document.getElementById("poke-bubble"),
     toast: document.getElementById("toast"),
@@ -451,6 +462,27 @@
   let botWatchdogTimer = null;
   let adBusy = false;
   let tourney = { active: false, round: 1, sf2Winner: "Bot Sapphire" };
+
+  const onlineRoom = {
+    active: false,
+    kind: "duel",
+    dbPath: "",
+    code: "",
+    isHost: false,
+    myColor: "red",
+    ref: null,
+    listener: null,
+    disconnectRef: null,
+    lastEventId: "",
+    lastPokeId: "",
+    started: false,
+  };
+
+  function isLocalHumanTurn(player) {
+    if (!player || player.isBot) return false;
+    if (onlineRoom.active) return player.color === onlineRoom.myColor;
+    return true;
+  }
 
   let toastTimer = null;
   function showToast(msg) {
@@ -587,9 +619,10 @@
         if (curPlayer.color === color && match.turnState !== "GAME_OVER") chip.classList.add("active");
         const homeCnt = match.pawns[color].filter((x) => x === 56).length;
         const scoreStr = match.quickLudo ? `${Math.max(0, homeCnt - 2)}/2 🏠` : `${homeCnt}/4 🏠`;
-        const pokeBadge = pObj.isBot ? `<span class="hud-poke-badge" aria-hidden="true">💬</span>` : "";
+        const canPoke = onlineRoom.active ? pObj.color !== onlineRoom.myColor : pObj.isBot;
+        const pokeBadge = canPoke ? `<span class="hud-poke-badge" aria-hidden="true">💬</span>` : "";
         chip.innerHTML = `${pokeBadge}<span class="hud-chip-name">${pObj.isBot ? "🤖 " : ""}${pObj.name}</span><span class="hud-chip-score">${scoreStr}</span>`;
-        if (pObj.isBot) {
+        if (canPoke) {
           chip.classList.add("pokeable");
           chip.addEventListener("click", (e) => openPokeMenu(pObj, e.currentTarget));
         }
@@ -599,7 +632,7 @@
 
     // 2. Pawns
     const movableSet =
-      match.turnState === "WAIT_MOVE" && !curPlayer.isBot
+      match.turnState === "WAIT_MOVE" && isLocalHumanTurn(curPlayer)
         ? new Set(getMovablePawns(match, curPlayer.color, match.dice))
         : new Set();
 
@@ -626,7 +659,7 @@
     el.diceTray.style.opacity = "1";
     el.diceTray.style.visibility = "visible";
 
-    const humanCanRoll = match.turnState === "WAIT_ROLL" && !curPlayer.isBot && !paused && !adBusy;
+    const humanCanRoll = match.turnState === "WAIT_ROLL" && isLocalHumanTurn(curPlayer) && !paused && !adBusy;
     el.diceTray.classList.toggle("can-roll", humanCanRoll);
     el.diceTray.classList.toggle("is-rolling", match.turnState === "ROLLING");
     if (el.diceLabel) {
@@ -641,7 +674,7 @@
     }
     el.btnRerollAd.disabled = !(
       (match.turnState === "WAIT_MOVE" || match.turnState === "WAIT_ROLL") &&
-      !curPlayer.isBot &&
+      isLocalHumanTurn(curPlayer) &&
       !match.rerollUsed &&
       match.dice !== null
     );
@@ -651,7 +684,7 @@
     if (match.turnState === "GAME_OVER") {
       el.turnText.textContent = "Match Complete!";
     } else if (match.turnState === "WAIT_ROLL") {
-      el.turnText.textContent = curPlayer.isBot ? `Waiting for ${curPlayer.name}...` : `${curPlayer.name} — Roll Dice!`;
+      el.turnText.textContent = isLocalHumanTurn(curPlayer) ? `${curPlayer.name} — Roll Dice!` : `Waiting for ${curPlayer.name}...`;
     } else if (match.turnState === "BOT_THINKING") {
       el.turnText.textContent = `🤖 ${curPlayer.name} is thinking...`;
     } else if (match.turnState === "ROLLING") {
@@ -685,9 +718,39 @@
     botWatchdogTimer = null;
   }
 
+  function makeEventId() {
+    return `${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+  }
+
+  function pushOnlineGameState(eventType, eventActor, extra = {}) {
+    if (!onlineRoom.active || !onlineRoom.ref || !match) return;
+    const eid = makeEventId();
+    onlineRoom.lastEventId = eid;
+    const payload = {
+      turnIndex: match.turnIndex,
+      turnState: match.turnState,
+      dice: match.dice,
+      consecutiveSixes: match.consecutiveSixes,
+      pawns: match.pawns,
+      rankings: match.rankings,
+      hasMadeFirstMove,
+      eventId: eid,
+      eventType,
+      eventActor,
+      eventDice: extra.eventDice ?? match.dice,
+      eventPawn: extra.eventPawn ?? null,
+      eventToast: extra.eventToast ?? "",
+    };
+    onlineRoom.ref.child("game").set(payload).catch(() => {});
+    if (match.turnState === "GAME_OVER") {
+      onlineRoom.ref.child("status").set("finished").catch(() => {});
+    }
+  }
+
   function scheduleBotIfNeeded() {
     clearBotTimers();
     if (!match || match.turnState === "GAME_OVER" || paused) return;
+    if (onlineRoom.active && !onlineRoom.isHost) return;
     const cur = match.players[match.turnIndex];
     if (!cur || !cur.isBot) return;
 
@@ -722,9 +785,10 @@
     }, 2500);
   }
 
-  function advanceTurn() {
+  function advanceTurn(fromMove = false, movedPawn = null, moveToast = "") {
     clearBotTimers();
     if (!match || match.turnState === "GAME_OVER") return;
+    const prevColor = match.players[match.turnIndex]?.color || "red";
     let next = (match.turnIndex + 1) % match.players.length;
     let guard = 0;
     while (match.rankings.includes(match.activeColors[next]) && guard < 4) {
@@ -737,6 +801,12 @@
     match.consecutiveSixes = 0;
     match.rerollUsed = false;
     shotClockSec = 15;
+    if (onlineRoom.active) {
+      pushOnlineGameState(fromMove ? "move" : "pass", prevColor, {
+        eventPawn: movedPawn,
+        eventToast: moveToast,
+      });
+    }
     renderAll();
     scheduleBotIfNeeded();
   }
@@ -745,7 +815,7 @@
     if (!match || paused || match.turnState === "GAME_OVER") return;
     const cur = match.players[match.turnIndex];
     if (cur.color !== actorColor) return;
-    if (!isBotCall && (cur.isBot || match.turnState !== "WAIT_ROLL")) return;
+    if (!isBotCall && (!isLocalHumanTurn(cur) || match.turnState !== "WAIT_ROLL")) return;
     if (isBotCall && match.turnState !== "BOT_THINKING" && match.turnState !== "WAIT_ROLL") return;
 
     if (!cur.isBot && !hasMadeFirstMove) {
@@ -764,10 +834,12 @@
       if (rollVal === 6) {
         match.consecutiveSixes += 1;
         if (match.consecutiveSixes >= 3) {
-          showToast(`Three 6s! ${cur.name} forfeits turn.`);
+          const msg = `Three 6s! ${cur.name} forfeits turn.`;
+          showToast(msg);
           match.turnState = "ANIMATING";
+          if (onlineRoom.active) pushOnlineGameState("roll", cur.color, { eventDice: rollVal, eventToast: msg });
           renderAll();
-          setTimeout(advanceTurn, 750);
+          setTimeout(() => advanceTurn(false, null, msg), 750);
           return;
         }
       } else {
@@ -779,11 +851,13 @@
         el.turnText.textContent = `${cur.isBot ? "🤖 " : ""}${cur.name} rolled ${rollVal} — No moves`;
         match.turnState = "ANIMATING";
         el.diceCube.setAttribute("data-face", String(rollVal));
-        setTimeout(advanceTurn, 700);
+        if (onlineRoom.active) pushOnlineGameState("roll", cur.color, { eventDice: rollVal });
+        setTimeout(() => advanceTurn(false, null), 700);
         return;
       }
 
       match.turnState = "WAIT_MOVE";
+      if (onlineRoom.active) pushOnlineGameState("roll", cur.color, { eventDice: rollVal });
       renderAll();
       if (cur.isBot) {
         scheduleBotIfNeeded();
@@ -802,6 +876,7 @@
     const pEl = pawnElements[`${color}-${pawnIdx}`];
     const cur = match.players[match.turnIndex];
     let bonusTurn = match.dice === 6;
+    let moveToast = "";
 
     try {
       if (pEl && cur.isBot) pEl.classList.add("bot-moving");
@@ -844,7 +919,8 @@
                 el.boardFrame?.classList.remove("shake");
                 void el.boardFrame?.offsetWidth;
                 el.boardFrame?.classList.add("shake");
-                showToast(`💥 ${COLOR_NAMES[color]} captured ${COLOR_NAMES[opp]}!`);
+                moveToast = `💥 ${COLOR_NAMES[color]} captured ${COLOR_NAMES[opp]}!`;
+                showToast(moveToast);
               }
             }
           }
@@ -857,6 +933,7 @@
         playHomeSfx();
         const [hx, hy] = getPawnPct(color, pawnIdx, 56);
         spawnFxBurst(hx, hy, COLOR_HEX[color]);
+        if (!moveToast) moveToast = `👑 ${COLOR_NAMES[color]} pawn reached Home!`;
         showToast(`👑 ${COLOR_NAMES[color]} pawn reached Home!`);
         if (match.pawns[color].every((x) => x === 56) && !match.rankings.includes(color)) {
           match.rankings.push(color);
@@ -865,6 +942,7 @@
               if (!match.rankings.includes(c)) match.rankings.push(c);
             }
             match.turnState = "GAME_OVER";
+            if (onlineRoom.active) pushOnlineGameState("move", color, { eventPawn: pawnIdx, eventToast: moveToast });
             renderAll();
             finishMatch();
             return;
@@ -880,10 +958,11 @@
       match.dice = null;
       match.rerollUsed = false;
       shotClockSec = 15;
+      if (onlineRoom.active) pushOnlineGameState("move", color, { eventPawn: pawnIdx, eventToast: moveToast });
       renderAll();
       scheduleBotIfNeeded();
     } else {
-      advanceTurn();
+      advanceTurn(true, pawnIdx, moveToast);
     }
   }
 
@@ -891,7 +970,7 @@
     ensureAudio();
     if (!match || paused || match.turnState !== "WAIT_MOVE") return;
     const cur = match.players[match.turnIndex];
-    if (cur.isBot || cur.color !== color) return;
+    if (!isLocalHumanTurn(cur) || cur.color !== color) return;
     if (!canPawnMove(match, color, pawnIdx, match.dice)) return;
     performPawnMove(color, pawnIdx);
   }
@@ -927,7 +1006,7 @@
         shotClockSec = Math.max(0, shotClockSec - 1);
         if (shotClockSec <= 0) {
           const cur = match.players[match.turnIndex];
-          if (!cur.isBot) {
+          if (isLocalHumanTurn(cur)) {
             if (match.turnState === "WAIT_ROLL") performDiceRoll(cur.color, false);
             else if (match.turnState === "WAIT_MOVE") {
               const m = getMovablePawns(match, cur.color, match.dice);
@@ -964,7 +1043,11 @@
 
     const winnerColor = match.rankings[0];
     const winnerObj = match.players.find((p) => p.color === winnerColor);
-    const localWon = Boolean(winnerObj && !winnerObj.isBot);
+    const localWon = Boolean(
+      winnerObj &&
+      !winnerObj.isBot &&
+      (!onlineRoom.active || winnerObj.color === onlineRoom.myColor)
+    );
 
     if (tourney.active && tourney.round === 1 && localWon) {
       showLevelTransitionAd("Advancing to Tournament Final...", () => {
@@ -973,7 +1056,7 @@
       return;
     }
 
-    const isChamp = tourney.active && tourney.round === 2 && localWon;
+    const isChamp = (tourney.active && tourney.round === 2 && localWon) || (onlineRoom.active && onlineRoom.kind === "tourney" && localWon);
     if (isChamp) spawnConfetti();
     tourney.active = false;
 
@@ -985,7 +1068,9 @@
 
     trophy.textContent = localWon ? "🏆" : "🎲";
     title.textContent = isChamp ? "Tournament Champion!" : localWon ? "Victory!" : `${winnerObj?.name || "Bot"} Wins!`;
-    sub.textContent = match.modeKey === "duel" ? "Local Duel Complete" : "Match Complete";
+    sub.textContent = onlineRoom.active
+      ? (onlineRoom.kind === "duel" ? "Online 1v1 Duel Complete" : "Online 4P Tournament Complete")
+      : (match.modeKey === "duel" ? "Local Duel Complete" : "Match Complete");
     rewardPill.classList.add("hidden");
 
     ranks.innerHTML = match.rankings
@@ -1074,7 +1159,7 @@
   // ==================== Poke Banter ====================
   const POKES = ["Hurry up! ⏳", "Nice roll! 🎲", "Watch out! 🔥", "Boom! 💥"];
   const BOT_REPLIES = ["Bring it on! 😎", "Watch me win! 🏆", "Too fast for you! ⚡", "Haha! 🎲"];
-  function openPokeMenu(botPlayer, anchor) {
+  function openPokeMenu(targetPlayer, anchor) {
     el.pokePopover.innerHTML = "";
     POKES.forEach((phrase) => {
       const b = document.createElement("button");
@@ -1087,12 +1172,24 @@
         anchor.classList.remove("poked");
         void anchor.offsetWidth;
         anchor.classList.add("poked");
-        el.pokeBubble.textContent = `${userState.name} → ${botPlayer.name}: ${phrase}`;
+        el.pokeBubble.textContent = `${userState.name} → ${targetPlayer.name}: ${phrase}`;
         el.pokeBubble.classList.remove("hidden");
+        if (onlineRoom.active && onlineRoom.ref) {
+          const pid = makeEventId();
+          onlineRoom.lastPokeId = pid;
+          onlineRoom.ref.child("poke").set({
+            id: pid,
+            from: userState.name,
+            to: targetPlayer.name,
+            phrase,
+          }).catch(() => {});
+          setTimeout(() => el.pokeBubble.classList.add("hidden"), 2000);
+          return;
+        }
         setTimeout(() => {
           if (!match || match.turnState === "GAME_OVER") return;
           const reply = BOT_REPLIES[Math.floor(Math.random() * BOT_REPLIES.length)];
-          el.pokeBubble.textContent = `🤖 ${botPlayer.name}: ${reply}`;
+          el.pokeBubble.textContent = `🤖 ${targetPlayer.name}: ${reply}`;
           playPokeBoing();
           setTimeout(() => el.pokeBubble.classList.add("hidden"), 1800);
         }, 900);
@@ -1105,11 +1202,259 @@
     el.pokePopover.classList.remove("hidden");
   }
 
+  // ==================== Online Multiplayer (Firebase RTDB) ====================
+  function genRoomCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function getOnlineInviteLink(kind, code) {
+    const param = kind === "tourney" ? `tourn_${code}` : `room_${code}`;
+    return `https://t.me/TapZoneArcadeBot/ludoexpress?startapp=${param}`;
+  }
+
+  function leaveOnlineRoom() {
+    if (onlineRoom.disconnectRef) {
+      try { onlineRoom.disconnectRef.cancel(); } catch (_) {}
+      onlineRoom.disconnectRef = null;
+    }
+    if (onlineRoom.ref && onlineRoom.listener) {
+      try { onlineRoom.ref.off("value", onlineRoom.listener); } catch (_) {}
+    }
+    if (onlineRoom.ref && !onlineRoom.started && onlineRoom.myColor) {
+      try { onlineRoom.ref.child(`seats/${onlineRoom.myColor}/connected`).set(false); } catch (_) {}
+    }
+    onlineRoom.active = false;
+    onlineRoom.ref = null;
+    onlineRoom.listener = null;
+    onlineRoom.started = false;
+    onlineRoom.lastEventId = "";
+    onlineRoom.lastPokeId = "";
+  }
+
+  function openOnlineModal(kind) {
+    leaveOnlineRoom();
+    onlineRoom.kind = kind;
+    el.onlineModalTitle.textContent = kind === "tourney" ? "🏆 4P Online Tournament" : "⚔️ Online 1v1 Duel";
+    el.onlineModalSub.textContent = kind === "tourney"
+      ? "-250 Coins Entry • +₹0.75 Wallet Champion Prize"
+      : "Me vs Friend Online • Real-Time Sync";
+    el.onlineSetupView.classList.remove("hidden");
+    el.onlineWaitView.classList.add("hidden");
+    el.inputRoomCode.value = "";
+    el.modalOnline.classList.remove("hidden");
+  }
+
+  function renderOnlineWaitRoom(room) {
+    const seatColors = onlineRoom.kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
+    el.lblRoomCode.textContent = onlineRoom.code;
+    const seats = room?.seats || {};
+    let filledCount = 0;
+    el.onlineSeatsList.innerHTML = seatColors.map((c) => {
+      const s = seats[c];
+      if (s) filledCount++;
+      const label = s ? `${s.isBot ? "🤖 " : "👤 "}${s.name}` : "Waiting...";
+      return `<div class="online-seat ${s ? "filled" : ""}"><span style="color:${COLOR_HEX[c]}">● ${COLOR_NAMES[c]}</span><span>${label}</span></div>`;
+    }).join("");
+
+    const need = seatColors.length;
+    el.onlineWaitStatus.textContent = filledCount >= need
+      ? "All players ready! Starting match..."
+      : `Waiting for players (${filledCount}/${need})...`;
+    el.btnOnlineStartNow.classList.toggle("hidden", !(onlineRoom.isHost && onlineRoom.kind === "tourney" && filledCount < need));
+  }
+
+  function attachOnlineRoomListener(dbPath, code, kind, myColor, isHost) {
+    const db = fbDb;
+    const ref = db.ref(dbPath);
+    onlineRoom.active = true;
+    onlineRoom.kind = kind;
+    onlineRoom.dbPath = dbPath;
+    onlineRoom.code = code;
+    onlineRoom.myColor = myColor;
+    onlineRoom.isHost = isHost;
+    onlineRoom.ref = ref;
+    onlineRoom.started = false;
+    onlineRoom.lastEventId = "";
+    onlineRoom.lastPokeId = "";
+
+    const connRef = ref.child(`seats/${myColor}/connected`);
+    connRef.set(true).catch(() => {});
+    onlineRoom.disconnectRef = connRef.onDisconnect();
+    onlineRoom.disconnectRef.set(false);
+
+    el.onlineSetupView.classList.add("hidden");
+    el.onlineWaitView.classList.remove("hidden");
+    el.modalOnline.classList.remove("hidden");
+
+    onlineRoom.listener = ref.on("value", (snap) => {
+      const room = snap.val();
+      if (!room) return;
+
+      if (room.status === "waiting") {
+        renderOnlineWaitRoom(room);
+        const seatColors = kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
+        const allJoined = seatColors.every((c) => Boolean(room.seats && room.seats[c]));
+        if (allJoined && isHost) {
+          ref.child("status").set("playing").catch(() => {});
+        }
+        return;
+      }
+
+      if (room.status === "playing" && !onlineRoom.started) {
+        onlineRoom.started = true;
+        el.modalOnline.classList.add("hidden");
+        tourney.active = false;
+        const seatColors = kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
+        const playerNames = seatColors.map((c) => room.seats?.[c]?.name || COLOR_NAMES[c]);
+        const botFlags = seatColors.map((c) => Boolean(room.seats?.[c]?.isBot));
+        startMatch({
+          modeKey: kind === "tourney" ? "tournament" : "duel",
+          playerCount: seatColors.length,
+          playerNames,
+          botFlags,
+          quickLudo: kind === "tourney",
+        });
+      }
+
+      if (!onlineRoom.started || !match) return;
+
+      // Sync Poke banter
+      if (room.poke && room.poke.id && room.poke.id !== onlineRoom.lastPokeId) {
+        onlineRoom.lastPokeId = room.poke.id;
+        if (room.poke.from !== userState.name) {
+          playPokeBoing();
+          el.pokeBubble.textContent = `${room.poke.from} → ${room.poke.to}: ${room.poke.phrase}`;
+          el.pokeBubble.classList.remove("hidden");
+          setTimeout(() => el.pokeBubble.classList.add("hidden"), 2200);
+        }
+      }
+
+      // Check disconnect forfeit / bot takeover
+      for (const c of match.activeColors) {
+        const s = room.seats?.[c];
+        if (s && !s.isBot && s.connected === false && match.turnState !== "GAME_OVER" && !match.rankings.includes(c)) {
+          if (kind === "duel") {
+            match.rankings = [onlineRoom.myColor, c];
+            match.turnState = "GAME_OVER";
+            showToast("🏆 Opponent disconnected — You Win!");
+            pushOnlineGameState("forfeit", onlineRoom.myColor, { eventToast: "Opponent disconnected!" });
+            renderAll();
+            finishMatch();
+            return;
+          } else {
+            const p = match.players.find((x) => x.color === c);
+            if (p && !p.isBot) {
+              p.isBot = true;
+              p.name = `🤖 ${p.name}`;
+              showToast(`⚠️ ${s.name} disconnected — Bot took over!`);
+              renderAll();
+              scheduleBotIfNeeded();
+            }
+          }
+        }
+      }
+
+      // Sync game state
+      const g = room.game;
+      if (g && g.eventId && g.eventId !== onlineRoom.lastEventId) {
+        onlineRoom.lastEventId = g.eventId;
+        const isRemoteActor = g.eventActor !== onlineRoom.myColor && !(onlineRoom.isHost && match.players.find((p) => p.color === g.eventActor)?.isBot);
+        if (isRemoteActor) {
+          if (g.hasMadeFirstMove) hasMadeFirstMove = true;
+          match.turnIndex = typeof g.turnIndex === "number" ? g.turnIndex : match.turnIndex;
+          match.turnState = g.turnState || match.turnState;
+          match.dice = g.dice !== undefined ? g.dice : null;
+          match.consecutiveSixes = g.consecutiveSixes || 0;
+          if (g.pawns) {
+            for (const c of match.activeColors) {
+              if (Array.isArray(g.pawns[c])) match.pawns[c] = g.pawns[c].slice();
+            }
+          }
+          match.rankings = Array.isArray(g.rankings) ? g.rankings.slice() : [];
+          shotClockSec = 15;
+          if (g.eventType === "roll") playDiceSfx();
+          else if (g.eventType === "move") playHopSfx();
+          if (g.eventToast) showToast(g.eventToast);
+          renderAll();
+          if (match.turnState === "GAME_OVER") {
+            finishMatch();
+          } else {
+            scheduleBotIfNeeded();
+          }
+        }
+      }
+    });
+  }
+
+  async function createOnlineRoom(kind) {
+    const db = await getDb();
+    if (!db) return showToast("⚠️ Online server unavailable!");
+    if (kind === "tourney") {
+      const today = getTodayStr();
+      const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
+      if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
+      if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
+      const ok = await deductCoinsTx(250);
+      if (!ok) return showToast("⚠️ Insufficient Coins!");
+      showToast("🏆 -250 Coins • Room Created!");
+    }
+    const code = genRoomCode();
+    const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
+    await db.ref(dbPath).set({
+      kind,
+      code,
+      hostUid: userState.uid,
+      status: "waiting",
+      createdAt: Date.now(),
+      seats: {
+        red: { uid: userState.uid, name: userState.name, isBot: false, connected: true },
+      },
+    });
+    attachOnlineRoomListener(dbPath, code, kind, "red", true);
+  }
+
+  async function joinOnlineRoom(kind, rawCode) {
+    const code = (rawCode || "").trim().toUpperCase();
+    if (code.length < 4) return showToast("⚠️ Enter a valid 6-char room code!");
+    const db = await getDb();
+    if (!db) return showToast("⚠️ Online server unavailable!");
+    const dbPath = `${kind === "tourney" ? "ludo_tournaments" : "ludo_rooms"}/${code}`;
+    const snap = await db.ref(dbPath).once("value");
+    if (!snap.exists()) return showToast("❌ Room not found!");
+    const room = snap.val();
+    if (room.status !== "waiting") return showToast("⚠️ Match already started!");
+    const seatColors = kind === "tourney" ? ["red", "green", "yellow", "blue"] : ["red", "yellow"];
+    const existingColor = seatColors.find((c) => room.seats?.[c]?.uid === userState.uid);
+    const openColor = existingColor || seatColors.find((c) => !room.seats || !room.seats[c]);
+    if (!openColor) return showToast("⚠️ Room is full!");
+
+    if (kind === "tourney" && !existingColor) {
+      const today = getTodayStr();
+      const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
+      if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
+      if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
+      const ok = await deductCoinsTx(250);
+      if (!ok) return showToast("⚠️ Insufficient Coins!");
+      showToast("🏆 -250 Coins • Joined Tournament!");
+    }
+
+    await db.ref(`${dbPath}/seats/${openColor}`).set({
+      uid: userState.uid,
+      name: userState.name,
+      isBot: false,
+      connected: true,
+    });
+    attachOnlineRoomListener(dbPath, code, kind, openColor, room.hostUid === userState.uid);
+  }
+
   // ==================== UI Bindings & Pause Hooks ====================
   el.diceTray.addEventListener("click", () => {
     ensureAudio();
     const cur = match?.players[match.turnIndex];
-    if (cur && !cur.isBot) performDiceRoll(cur.color, false);
+    if (isLocalHumanTurn(cur)) performDiceRoll(cur.color, false);
   });
   el.diceTray.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -1120,7 +1465,7 @@
   el.btnRerollAd.addEventListener("click", () => {
     if (!match || match.rerollUsed) return;
     const cur = match.players[match.turnIndex];
-    if (!cur || cur.isBot) return;
+    if (!isLocalHumanTurn(cur)) return;
     showLevelTransitionAd("Unlocking Lucky Re-Roll...", () => {
       match.rerollUsed = true;
       match.turnState = "WAIT_ROLL";
@@ -1129,11 +1474,13 @@
   });
 
   document.getElementById("btn-mode-free").addEventListener("click", () => {
+    leaveOnlineRoom();
     tourney.active = false;
     startMatch({ modeKey: "free", playerCount: 2, playerNames: [userState.name, "Bot Yellow"], botFlags: [false, true] });
   });
 
   document.getElementById("btn-mode-solo").addEventListener("click", async () => {
+    leaveOnlineRoom();
     const today = getTodayStr();
     const sWins = userState.soloDate === today ? userState.soloWins : 0;
     if (sWins >= MAX_SOLO_WINS) return showToast("⏳ Daily Solo Prize limit (5/5) reached!");
@@ -1146,19 +1493,68 @@
   });
 
   document.getElementById("btn-mode-duel").addEventListener("click", () => {
-    tourney.active = false;
-    startMatch({ modeKey: "duel", playerCount: 2, playerNames: ["Player 1", "Player 2"], botFlags: [false, false] });
+    openOnlineModal("duel");
   });
 
-  document.getElementById("btn-mode-tourney").addEventListener("click", async () => {
+  document.getElementById("btn-mode-tourney").addEventListener("click", () => {
     const today = getTodayStr();
     const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
     if (tWins >= MAX_TOURNEY_WINS) return showToast("⏳ Daily Tournament limit (2/2) reached!");
     if (userState.coins < 250) return showToast("⚠️ Need 250 Coins for Tournament!");
+    el.modalTourneyChoice.classList.remove("hidden");
+  });
+
+  document.getElementById("btn-tourney-bots").addEventListener("click", async () => {
+    el.modalTourneyChoice.classList.add("hidden");
+    leaveOnlineRoom();
     const ok = await deductCoinsTx(250);
     if (!ok) return showToast("⚠️ Insufficient Coins!");
     showToast("🏆 -250 Coins • 4-Player Ludo Tournament!");
     openBracketModal(1);
+  });
+
+  document.getElementById("btn-tourney-friends").addEventListener("click", () => {
+    el.modalTourneyChoice.classList.add("hidden");
+    openOnlineModal("tourney");
+  });
+
+  document.getElementById("btn-tourney-choice-cancel").addEventListener("click", () => {
+    el.modalTourneyChoice.classList.add("hidden");
+  });
+
+  document.getElementById("btn-online-create").addEventListener("click", () => createOnlineRoom(onlineRoom.kind));
+  document.getElementById("btn-online-join").addEventListener("click", () => joinOnlineRoom(onlineRoom.kind, el.inputRoomCode.value));
+  document.getElementById("btn-copy-room").addEventListener("click", () => {
+    const link = getOnlineInviteLink(onlineRoom.kind, onlineRoom.code);
+    try { navigator.clipboard?.writeText(link); } catch (_) {}
+    showToast("📋 Invite link copied!");
+  });
+  document.getElementById("btn-share-room").addEventListener("click", () => {
+    const link = getOnlineInviteLink(onlineRoom.kind, onlineRoom.code);
+    const text = onlineRoom.kind === "tourney"
+      ? `🏆 Join my 4P Ludo Tournament! Room: ${onlineRoom.code}`
+      : `⚔️ Challenge me in Ludo 1v1 Duel! Room: ${onlineRoom.code}`;
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+    if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+    else global.open(shareUrl, "_blank");
+  });
+  el.btnOnlineStartNow.addEventListener("click", async () => {
+    if (!onlineRoom.active || !onlineRoom.isHost || !onlineRoom.ref) return;
+    const snap = await onlineRoom.ref.once("value");
+    const room = snap.val() || {};
+    const seats = Object.assign({}, room.seats || {});
+    const botNames = ["Bot Emerald", "Bot Amber", "Bot Sapphire"];
+    let bi = 0;
+    for (const c of ["red", "green", "yellow", "blue"]) {
+      if (!seats[c]) {
+        seats[c] = { uid: `bot_${c}`, name: botNames[bi++] || `Bot ${c}`, isBot: true, connected: true };
+      }
+    }
+    await onlineRoom.ref.update({ seats, status: "playing" });
+  });
+  document.getElementById("btn-online-close").addEventListener("click", () => {
+    leaveOnlineRoom();
+    el.modalOnline.classList.add("hidden");
   });
 
   document.getElementById("btn-bracket-go").addEventListener("click", () => {
@@ -1179,8 +1575,15 @@
 
   document.getElementById("btn-victory-primary").addEventListener("click", () => {
     el.modalVictory.classList.add("hidden");
+    if (onlineRoom.active) {
+      const kind = onlineRoom.kind;
+      leaveOnlineRoom();
+      showScreen("lobby");
+      openOnlineModal(kind);
+      return;
+    }
     showLevelTransitionAd("Starting next match...", () => {
-      if (match.modeKey === "free" || match.modeKey === "duel") {
+      if (match.modeKey === "free") {
         startMatch({
           modeKey: match.modeKey,
           playerCount: 2,
@@ -1194,11 +1597,13 @@
   });
 
   document.getElementById("btn-victory-modes").addEventListener("click", () => {
+    leaveOnlineRoom();
     el.modalVictory.classList.add("hidden");
     showScreen("lobby");
   });
 
   el.btnModesTop.addEventListener("click", () => {
+    leaveOnlineRoom();
     clearBotTimers();
     clearInterval(clockInterval);
     showScreen("lobby");
@@ -1226,6 +1631,11 @@
     onResume() { paused = false; scheduleBotIfNeeded(); },
     onRestart() {
       paused = false;
+      if (onlineRoom.active) {
+        leaveOnlineRoom();
+        showScreen("lobby");
+        return;
+      }
       if (match) {
         startMatch({
           modeKey: match.modeKey,
@@ -1239,8 +1649,31 @@
     onUnlock() { paused = false; adBusy = false; scheduleBotIfNeeded(); },
   };
 
+  function checkAutoJoinFromUrl() {
+    try {
+      const qs = new URLSearchParams(global.location.search);
+      const roomParam = qs.get("room");
+      const tournParam = qs.get("tourn");
+      const startParam = tg?.initDataUnsafe?.start_param || qs.get("startapp") || qs.get("tgWebAppStartParam") || "";
+      if (roomParam) {
+        openOnlineModal("duel");
+        joinOnlineRoom("duel", roomParam);
+      } else if (tournParam) {
+        openOnlineModal("tourney");
+        joinOnlineRoom("tourney", tournParam);
+      } else if (startParam.startsWith("room_")) {
+        openOnlineModal("duel");
+        joinOnlineRoom("duel", startParam.slice(5));
+      } else if (startParam.startsWith("tourn_")) {
+        openOnlineModal("tourney");
+        joinOnlineRoom("tourney", startParam.slice(6));
+      }
+    } catch (_) {}
+  }
+
   try { tg?.ready?.(); tg?.expand?.(); } catch (_) {}
   syncAudioUi();
   initEconomySync();
   showScreen("lobby");
+  checkAutoJoinFromUrl();
 })(typeof window !== "undefined" ? window : globalThis);
