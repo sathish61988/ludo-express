@@ -2,6 +2,8 @@
 (function (global) {
   "use strict";
 
+  try { window.Telegram?.WebApp?.ready(); } catch (_) {}
+
   const ALL_COLORS = ["red", "green", "yellow", "blue"];
   const COLOR_NAMES = { red: "Red", green: "Green", yellow: "Yellow", blue: "Blue" };
   const COLOR_HEX = { red: "#e11d48", green: "#16a34a", yellow: "#eab308", blue: "#2563eb" };
@@ -1173,7 +1175,60 @@
     el.modalBracket.classList.remove("hidden");
   }
 
-  // ==================== Monetag Zone 12401858 (Transitions & Rewarded Only) ====================
+  // ==================== AdsGram Integration (Transitions & Rewarded Only) ====================
+  const ADSGRAM_BLOCK_ID = "63871";
+
+  function getAdsgramBlockId() {
+    try {
+      const qBlock = new URLSearchParams(window.location.search).get("blockId");
+      if (qBlock && qBlock.trim()) return String(qBlock.trim());
+    } catch (_) {}
+    return String(ADSGRAM_BLOCK_ID);
+  }
+
+  function showRewardedAd(onReward, onError) {
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData || typeof initData !== "string" || !initData.trim()) {
+      showToast("Ads are only available inside Telegram.");
+      if (typeof onError === "function") onError(new Error("missing_init_data"));
+      return Promise.resolve(false);
+    }
+    if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+      showToast("Ads are currently unavailable. Try again in a moment.");
+      if (typeof onError === "function") onError(new Error("adsgram_unavailable"));
+      return Promise.resolve(false);
+    }
+    try {
+      const controller = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      if (!controller || typeof controller.show !== "function") {
+        throw new Error("adsgram_controller_invalid");
+      }
+      return Promise.resolve(controller.show())
+        .then((result) => {
+          if (result && result.done === false) {
+            if (typeof onError === "function") onError(new Error("ad_skipped"));
+            return false;
+          }
+          if (typeof onReward === "function") onReward(result);
+          return true;
+        })
+        .catch((err) => {
+          console.error(err);
+          const msg = err?.description
+            ? `⏳ ${err.description}`
+            : "Ads are currently unavailable. Try again in a moment.";
+          showToast(msg);
+          if (typeof onError === "function") onError(err);
+          return false;
+        });
+    } catch (err) {
+      console.error(err);
+      showToast("Ads are currently unavailable. Try again in a moment.");
+      if (typeof onError === "function") onError(err);
+      return Promise.resolve(false);
+    }
+  }
+
   function showLevelTransitionAd(label, onComplete) {
     if (adBusy) return;
     adBusy = true;
@@ -1189,33 +1244,21 @@
       onComplete?.();
     }
 
-    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
-    if (adController) {
-      timer = setTimeout(finish, 5000);
-      try {
-        adController.show().then(finish).catch(finish);
-        return;
-      } catch (_) {
-        finish();
-        return;
-      }
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData || typeof initData !== "string" || !initData.trim() || !window.Adsgram || typeof window.Adsgram.init !== "function") {
+      finish();
+      return;
     }
 
-    document.getElementById("ad-sub").textContent = label;
-    const fill = document.getElementById("ad-fill");
-    const adTimer = document.getElementById("ad-timer");
-    fill.style.width = "0%";
-    el.modalAd.classList.remove("hidden");
-    let step = 0;
-    const iv = setInterval(() => {
-      step++;
-      fill.style.width = `${Math.min(100, (step / 10) * 100)}%`;
-      adTimer.textContent = `${Math.max(1, Math.ceil((10 - step) / 3))}s`;
-      if (step >= 10) {
-        clearInterval(iv);
-        finish();
+    timer = setTimeout(finish, 5000);
+    try {
+      const adController = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      if (adController && typeof adController.show === "function") {
+        adController.show().then(finish).catch(finish);
+        return;
       }
-    }, 200);
+    } catch (_) {}
+    finish();
   }
 
   // ==================== Poke Banter ====================
@@ -1544,14 +1587,21 @@
     }
   });
   el.btnRerollAd.addEventListener("click", () => {
-    if (!match || match.rerollUsed) return;
+    if (!match || match.rerollUsed || adBusy) return;
     const cur = match.players[match.turnIndex];
     if (!isLocalHumanTurn(cur)) return;
-    showLevelTransitionAd("Unlocking Lucky Re-Roll...", () => {
-      match.rerollUsed = true;
-      match.turnState = "WAIT_ROLL";
-      performDiceRoll(cur.color, false);
-    });
+    adBusy = true;
+    showRewardedAd(
+      () => {
+        adBusy = false;
+        match.rerollUsed = true;
+        match.turnState = "WAIT_ROLL";
+        performDiceRoll(cur.color, false);
+      },
+      () => {
+        adBusy = false;
+      }
+    );
   });
 
   document.getElementById("btn-mode-free").addEventListener("click", () => {
