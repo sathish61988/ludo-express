@@ -1128,10 +1128,11 @@
       onComplete?.();
     }
 
-    if (typeof global.show_12401858 === "function") {
+    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
+    if (adController) {
       timer = setTimeout(finish, 5000);
       try {
-        Promise.resolve(global.show_12401858()).then(finish).catch(finish);
+        adController.show().then(finish).catch(finish);
         return;
       } catch (_) {
         finish();
