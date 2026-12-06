@@ -9,9 +9,9 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Animated Floating Crown & Dice Particles -->
+  <!-- Lively Arcade Arena Floating Particles (Dice, Stars, Coins, Crowns) -->
   <div class="royal-particles" aria-hidden="true">
-    <span>👑</span><span>🎲</span><span>✨</span><span>👑</span><span>🎲</span><span>✨</span>
+    <span>🎲</span><span>⭐</span><span>🪙</span><span>👑</span><span>🎲</span><span>✨</span><span>🪙</span><span>⭐</span>
   </div>
 
   <div id="app" class="app-shell">
@@ -33,61 +33,69 @@
       </div>
     </header>
 
-    <!-- START / MODE SELECTION SCREEN -->
+    <!-- START / MODE SELECTION SCREEN (Animated 3D Ludo Lobby) -->
     <main id="screen-lobby" class="screen lobby-screen" aria-label="Mode Selection">
-      <div class="royal-hero">
-        <div class="hero-crest">
-          <span class="hero-crown" aria-hidden="true">👑</span>
-          <div>
-            <h1 class="hero-title">LUDO EXPRESS</h1>
-            <p class="hero-sub">3D Royal Arcade • Zero-Lag AI</p>
+      <!-- 1. Animated 3D Ludo Stage Hero -->
+      <section class="hero-stage-3d" aria-label="Ludo Express 3D Showcase">
+        <div class="hero-sunbeams" aria-hidden="true"></div>
+        <div class="hero-crest-top">
+          <h1 class="hero-title">LUDO EXPRESS</h1>
+          <span class="hero-tag">3D ROYAL ARCADE</span>
+        </div>
+
+        <div class="hero-pedestal-wrap" aria-hidden="true">
+          <div class="hero-star-pedestal"></div>
+          <div class="hero-pawns-ring">
+            <div class="hero-pawn hero-pawn--red"><span class="pawn-head"></span><span class="pawn-base"></span></div>
+            <div class="hero-pawn hero-pawn--green"><span class="pawn-head"></span><span class="pawn-base"></span></div>
+            <div class="hero-pawn hero-pawn--yellow"><span class="pawn-head"></span><span class="pawn-base"></span></div>
+            <div class="hero-pawn hero-pawn--blue"><span class="pawn-head"></span><span class="pawn-base"></span></div>
+          </div>
+          <div class="hero-dice-spin">
+            <div class="hero-dice-cube">
+              <div class="h-face h-1"><span></span><span></span><span></span><span></span><span class="pip red"></span><span></span><span></span><span></span><span></span></div>
+              <div class="h-face h-2"><span class="pip"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="pip"></span></div>
+              <div class="h-face h-3"><span class="pip"></span><span></span><span></span><span></span><span class="pip"></span><span></span><span></span><span></span><span class="pip"></span></div>
+              <div class="h-face h-4"><span class="pip"></span><span></span><span class="pip"></span><span></span><span></span><span></span><span class="pip"></span><span></span><span class="pip"></span></div>
+              <div class="h-face h-5"><span class="pip"></span><span></span><span class="pip"></span><span></span><span class="pip red"></span><span></span><span class="pip"></span><span></span><span class="pip"></span></div>
+              <div class="h-face h-6"><span class="pip red"></span><span></span><span class="pip red"></span><span class="pip red"></span><span></span><span class="pip red"></span><span class="pip red"></span><span></span><span class="pip red"></span></div>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <section class="mode-list" aria-label="Game Modes">
-        <button id="btn-mode-free" class="mode-card mode-card--free" type="button">
-          <div class="mode-left">
-            <span class="mode-ico">🎲</span>
-            <div>
-              <div class="mode-name">Free Play (2P vs Bot)</div>
-              <div class="mode-desc">Red vs Bot Yellow • Win +15 Coins</div>
-            </div>
-          </div>
-          <span class="mode-pill mode-pill--green">FREE</span>
+      <!-- 2. Vibrant 2x2 Glossy 3D Arcade Mode Grid -->
+      <section class="mode-grid-2x2" aria-label="Game Modes">
+        <button id="btn-mode-free" class="arcade-card arcade-card--emerald" type="button">
+          <span class="card-shine" aria-hidden="true"></span>
+          <span class="arcade-ico">🎲</span>
+          <span class="arcade-title">Free Play</span>
+          <span class="arcade-sub">2P vs Bot • +15 🪙</span>
+          <span class="arcade-pill pill-emerald">PLAY FREE</span>
         </button>
 
-        <button id="btn-mode-solo" class="mode-card mode-card--solo" type="button">
-          <div class="mode-left">
-            <span class="mode-ico">💰</span>
-            <div>
-              <div class="mode-name">Solo Prize Match</div>
-              <div id="lbl-solo-cap" class="mode-desc">2P vs Bot • Win +₹0.25 Wallet • Today: 0/5</div>
-            </div>
-          </div>
-          <span class="mode-pill mode-pill--gold">-50 🪙</span>
+        <button id="btn-mode-duel" class="arcade-card arcade-card--blue" type="button">
+          <span class="card-shine" aria-hidden="true"></span>
+          <span class="arcade-ico">⚔️</span>
+          <span class="arcade-title">1v1 Duel</span>
+          <span class="arcade-sub">Pass &amp; Play Local</span>
+          <span class="arcade-pill pill-blue">PLAY 2P</span>
         </button>
 
-        <button id="btn-mode-duel" class="mode-card mode-card--duel" type="button">
-          <div class="mode-left">
-            <span class="mode-ico">⚔️</span>
-            <div>
-              <div class="mode-name">1v1 Pass &amp; Play Duel</div>
-              <div class="mode-desc">Local 2-Player duel on same device</div>
-            </div>
-          </div>
-          <span class="mode-pill mode-pill--cyan">LOCAL</span>
+        <button id="btn-mode-solo" class="arcade-card arcade-card--orange" type="button">
+          <span class="card-shine" aria-hidden="true"></span>
+          <span class="arcade-ico">💰</span>
+          <span class="arcade-title">Solo Prize</span>
+          <span id="lbl-solo-cap" class="arcade-sub">+₹0.25 • Today: 0/5</span>
+          <span class="arcade-pill pill-orange">-50 🪙</span>
         </button>
 
-        <button id="btn-mode-tourney" class="mode-card mode-card--tourney" type="button">
-          <div class="mode-left">
-            <span class="mode-ico">🏆</span>
-            <div>
-              <div class="mode-name">4-Player Ludo Tournament</div>
-              <div id="lbl-tourney-cap" class="mode-desc">2-Pawn Quick • +₹0.75 Wallet • Today: 0/2</div>
-            </div>
-          </div>
-          <span class="mode-pill mode-pill--amber">-250 🪙</span>
+        <button id="btn-mode-tourney" class="arcade-card arcade-card--royal" type="button">
+          <span class="card-shine" aria-hidden="true"></span>
+          <span class="arcade-ico">🏆</span>
+          <span class="arcade-title">4P Tournament</span>
+          <span id="lbl-tourney-cap" class="arcade-sub">+₹0.75 • Today: 0/2</span>
+          <span class="arcade-pill pill-gold">-250 🪙</span>
         </button>
       </section>
 
