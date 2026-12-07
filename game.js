@@ -1179,53 +1179,50 @@
   const ADSGRAM_BLOCK_ID = "64076";
 
   function getAdsgramBlockId() {
+    if (window.__tzAdsgram && typeof window.__tzAdsgram.getBlockId === "function") {
+      return window.__tzAdsgram.getBlockId(ADSGRAM_BLOCK_ID);
+    }
     try {
       const qBlock = new URLSearchParams(window.location.search).get("blockId");
-      if (qBlock && qBlock.trim()) return String(qBlock.trim());
+      if (qBlock && /^\d+$/.test(qBlock.trim())) return String(qBlock.trim());
     } catch (_) {}
     return String(ADSGRAM_BLOCK_ID);
   }
 
-  function showRewardedAd(onReward, onError) {
-    const initData = window.Telegram?.WebApp?.initData;
-    if (!initData || typeof initData !== "string" || !initData.trim()) {
-      showToast("Ads are only available inside Telegram.");
-      if (typeof onError === "function") onError(new Error("missing_init_data"));
-      return Promise.resolve(false);
+  async function showRewardedAd(onReward, onError) {
+    if (window.__tzAdsgram) window.__tzAdsgram.hydrateHash();
+    if (window.__tzAdsgram && !window.__tzAdsgram.isInsideTelegram()) {
+      showToast("Open inside Telegram to watch rewarded ads.");
+      if (typeof onError === "function") onError(new Error("outside_telegram"));
+      return false;
     }
-    if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
-      showToast("Ads are currently unavailable. Try again in a moment.");
+    const sdk = window.__tzAdsgram
+      ? await window.__tzAdsgram.waitForSdk(3000)
+      : (window.Adsgram && typeof window.Adsgram.init === "function" ? window.Adsgram : null);
+    if (!sdk) {
+      showToast("Ad SDK still loading. Try again.");
       if (typeof onError === "function") onError(new Error("adsgram_unavailable"));
-      return Promise.resolve(false);
+      return false;
     }
+    const blockId = getAdsgramBlockId();
     try {
-      const controller = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      const controller = sdk.init({ blockId: blockId });
       if (!controller || typeof controller.show !== "function") {
         throw new Error("adsgram_controller_invalid");
       }
-      return Promise.resolve(controller.show())
-        .then((result) => {
-          if (result && result.done === false) {
-            if (typeof onError === "function") onError(new Error("ad_skipped"));
-            return false;
-          }
-          if (typeof onReward === "function") onReward(result);
-          return true;
-        })
-        .catch((err) => {
-          console.error(err);
-          const msg = err?.description
-            ? `⏳ ${err.description}`
-            : "Ads are currently unavailable. Try again in a moment.";
-          showToast(msg);
-          if (typeof onError === "function") onError(err);
-          return false;
-        });
+      const result = await controller.show();
+      if (result && result.done === false) {
+        if (typeof onError === "function") onError(new Error("ad_skipped"));
+        return false;
+      }
+      if (typeof onReward === "function") onReward(result);
+      return true;
     } catch (err) {
-      console.error(err);
-      showToast("Ads are currently unavailable. Try again in a moment.");
+      console.error("[AdsGram Error]", blockId, err);
+      const msg = (err && (err.description || err.message)) || "Ad not filled right now, try again.";
+      showToast(msg);
       if (typeof onError === "function") onError(err);
-      return Promise.resolve(false);
+      return false;
     }
   }
 
@@ -1244,8 +1241,8 @@
       onComplete?.();
     }
 
-    const initData = window.Telegram?.WebApp?.initData;
-    if (!initData || typeof initData !== "string" || !initData.trim() || !window.Adsgram || typeof window.Adsgram.init !== "function") {
+    if (window.__tzAdsgram) window.__tzAdsgram.hydrateHash();
+      if ((window.__tzAdsgram && !window.__tzAdsgram.isInsideTelegram()) || !window.Adsgram || typeof window.Adsgram.init !== "function") {
       finish();
       return;
     }
