@@ -184,24 +184,29 @@
     if (!uid) {
       try {
         const qUid = new URLSearchParams(global.location.search).get("uid");
-        if (qUid && qUid.trim()) uid = qUid.trim();
+        if (qUid && qUid.trim() && qUid.trim() !== "guest_browser") {
+          uid = qUid.trim();
+          try { localStorage.setItem("tz_uid", uid); } catch (_) {}
+        }
       } catch (_) {}
     }
     if (!uid) {
       try {
-        uid = localStorage.getItem("tz_verified_uid") || "";
+        const verified = (localStorage.getItem("tz_verified_uid") || "").trim();
+        const stored = (localStorage.getItem("tz_uid") || "").trim();
+        uid = (verified && verified !== "guest_browser" ? verified : "") || (stored && stored !== "guest_browser" ? stored : "");
       } catch (_) {}
     }
     if (!uid) {
       try {
-        let g = localStorage.getItem("tz_ludo_guest_uid");
-        if (!g) {
-          g = "guest_" + Math.random().toString(16).slice(2, 10);
-          localStorage.setItem("tz_ludo_guest_uid", g);
+        let g = (localStorage.getItem("tz_uid") || "").trim();
+        if (!g || g === "guest_browser") {
+          g = "web_" + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem("tz_uid", g);
         }
         uid = g;
       } catch (_) {
-        uid = "guest_browser";
+        uid = "web_" + Math.random().toString(36).slice(2, 10);
       }
     }
     if (!name) {
