@@ -283,6 +283,49 @@
     return res.committed;
   }
 
+  const WINNERS_RTDB_URL = "https://tapzone-arcade-default-rtdb.asia-southeast1.firebasedatabase.app/winners.json";
+  const _reportedWinKeys = new Set();
+  function getPlayerDisplayName() {
+    try {
+      const q = new URLSearchParams(window.location.search).get("uname");
+      if (q && q.trim()) {
+        const clean = q.trim().slice(0, 24);
+        try { localStorage.setItem("tz_verified_name", clean); } catch (_) {}
+        return clean;
+      }
+    } catch (_) {}
+    try {
+      const tgFirst = window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name;
+      if (tgFirst && String(tgFirst).trim()) return String(tgFirst).trim().slice(0, 24);
+    } catch (_) {}
+    try {
+      const lsName = localStorage.getItem("tz_verified_name");
+      if (lsName && lsName.trim() && lsName.trim() !== "Explorer") return lsName.trim().slice(0, 24);
+    } catch (_) {}
+    return "Player";
+  }
+  function reportLiveWinner(gameTitle, rewardText, eventKey) {
+    try {
+      if (!rewardText) return;
+      if (eventKey) {
+        if (_reportedWinKeys.has(eventKey)) return;
+        _reportedWinKeys.add(eventKey);
+      }
+      fetch(WINNERS_RTDB_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: getPlayerDisplayName(),
+          game: gameTitle,
+          reward: String(rewardText).trim(),
+          uid: (typeof userState !== "undefined" && userState.uid) ? String(userState.uid) : "",
+          ts: Date.now(),
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   async function settleEconomyMatch(modeKey, won, tourneyChampion) {
     const today = getTodayStr();
     let rewardLabel = "";
@@ -291,12 +334,14 @@
       if (won && modeKey === "free") {
         await db.ref(`users/${userState.uid}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 15);
         rewardLabel = "+15 Coins!";
+        reportLiveWinner("Ludo Express", "+15 🪙", `ludo_free_${Date.now()}`);
       } else if (won && modeKey === "solo") {
         const winsToday = userState.soloDate === today ? userState.soloWins : 0;
         if (winsToday < MAX_SOLO_WINS) {
           await db.ref(`users/${userState.uid}`).update({ ludoSoloDate: today, ludoSoloWins: winsToday + 1 });
           await db.ref(`users/${userState.uid}/wallet`).transaction((w) => Math.round(((typeof w === "number" ? w : 0) + 0.25) * 100) / 100);
           rewardLabel = "+₹0.25 Wallet!";
+          reportLiveWinner("Ludo Express", "₹0.25", `ludo_solo_${today}_${winsToday + 1}`);
         }
       } else if (won && modeKey === "tournament" && tourneyChampion) {
         const tWins = userState.tourneyDate === today ? userState.tourneyWins : 0;
@@ -304,6 +349,7 @@
           await db.ref(`users/${userState.uid}`).update({ ludoTourneyDate: today, ludoTourneyWins: tWins + 1 });
           await db.ref(`users/${userState.uid}/wallet`).transaction((w) => Math.round(((typeof w === "number" ? w : 0) + 0.75) * 100) / 100);
           rewardLabel = "+₹0.75 Wallet!";
+          reportLiveWinner("Ludo Express", "₹0.75", `ludo_tourney_${today}_${tWins + 1}`);
         }
       }
 
