@@ -233,6 +233,20 @@
   }
 
   let fbDb = null;
+  let isFirebaseCoinsLoaded = false;
+  let serverCoins = 0;
+
+  function writeLastCoinSource(targetUid, delta, before, after) {
+    try {
+      if (!targetUid) return;
+      fetch(`${FIREBASE_DB_URL}/users/${encodeURIComponent(targetUid)}/lastCoinSource.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo: "ludo-express-repo", delta, before, after, ts: Date.now() }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -263,10 +277,14 @@
       ref.on("value", (snap) => {
         const v = snap.val();
         if (!v) {
+          serverCoins = 100;
+          isFirebaseCoinsLoaded = true;
           ref.set({ coins: 100, wallet: 0, matchesPlayed: 0, referralRewarded: false }).catch(() => {});
           return;
         }
-        userState.coins = typeof v.coins === "number" ? Math.max(0, Math.floor(v.coins)) : 100;
+        serverCoins = typeof v.coins === "number" ? Math.max(0, Math.floor(v.coins)) : 0;
+        userState.coins = serverCoins;
+        isFirebaseCoinsLoaded = true;
         userState.wallet = typeof v.wallet === "number" ? Math.max(0, Number(v.wallet)) : 0;
         userState.soloDate = v.ludoSoloDate || v.soloPrizeDate || "";
         userState.soloWins = typeof v.ludoSoloWins === "number" ? v.ludoSoloWins : (typeof v.soloPrizeWins === "number" ? v.soloPrizeWins : 0);
@@ -279,12 +297,20 @@
 
   async function deductCoinsTx(cost) {
     if (cost <= 0) return true;
+    if (!isFirebaseCoinsLoaded) return false;
     const db = await getDb();
+    let beforeVal = serverCoins;
     const res = await db.ref(`users/${userState.uid}/coins`).transaction((curr) => {
-      const val = typeof curr === "number" ? curr : userState.coins;
+      const val = typeof curr === "number" ? curr : serverCoins;
+      beforeVal = val;
       if (val < cost) return;
       return val - cost;
     });
+    if (res.committed) {
+      const afterVal = Math.max(0, Math.floor(Number(res.snapshot.val() || 0)));
+      serverCoins = afterVal;
+      writeLastCoinSource(userState.uid, -cost, beforeVal, afterVal);
+    }
     return res.committed;
   }
 
@@ -337,9 +363,19 @@
     try {
       const db = await getDb();
       if (won && modeKey === "free") {
-        await db.ref(`users/${userState.uid}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 15);
-        rewardLabel = "+15 Coins!";
-        reportLiveWinner("Ludo Express", "+15 🪙", `ludo_free_${Date.now()}`);
+        if (isFirebaseCoinsLoaded) {
+          const earnedDelta = 15;
+          if (earnedDelta > 0 && earnedDelta <= 600) {
+            const cSnap = await db.ref(`users/${userState.uid}/coins`).once("value");
+            const latestServerCoins = typeof cSnap.val() === "number" ? Math.max(0, Math.floor(cSnap.val())) : serverCoins;
+            const nextCoins = latestServerCoins + earnedDelta;
+            await db.ref(`users/${userState.uid}/coins`).set(nextCoins);
+            serverCoins = nextCoins;
+            writeLastCoinSource(userState.uid, earnedDelta, latestServerCoins, nextCoins);
+            rewardLabel = "+15 Coins!";
+            reportLiveWinner("Ludo Express", "+15 🪙", `ludo_free_${Date.now()}`);
+          }
+        }
       } else if (won && modeKey === "solo") {
         const winsToday = userState.soloDate === today ? userState.soloWins : 0;
         if (winsToday < MAX_SOLO_WINS) {
@@ -366,7 +402,11 @@
       if (u.referredBy && u.referredBy !== userState.uid && u.referralRewarded !== true && newMatches >= 2) {
         const refTx = await db.ref(`users/${userState.uid}/referralRewarded`).transaction((f) => (f === true ? undefined : true));
         if (refTx.committed) {
-          await db.ref(`users/${u.referredBy}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 250);
+          const refCoinTx = await db.ref(`users/${u.referredBy}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 250);
+          if (refCoinTx && refCoinTx.committed) {
+            const afterRef = Math.max(0, Math.floor(Number(refCoinTx.snapshot.val() || 0)));
+            writeLastCoinSource(u.referredBy, 250, Math.max(0, afterRef - 250), afterRef);
+          }
           await db.ref(`users/${u.referredBy}/referralsCount`).transaction((n) => (typeof n === "number" ? n : 0) + 1);
         }
       }
